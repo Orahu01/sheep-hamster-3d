@@ -342,7 +342,7 @@
     </div>
     <div class="top-actions">
       <button type="button" id="btn-anim-quick" class="glass-pill icon-btn active" aria-label="動きのモード切替">
-        ケーキもぐもぐ
+        ハムスター食い
       </button>
       <button
         type="button"
@@ -359,12 +359,13 @@
 
   <section id="menu-panel" popover aria-label="アニメーション・表示設定とダウンロード">
     <div>
-      <p class="menu-section-title">動き・口パク</p>
+      <p class="menu-section-title">食べ方・動き</p>
       <div class="menu-grid-2" id="anim-group">
-        <button type="button" class="menu-chip" data-anim="cake" aria-pressed="true">ケーキもぐもぐ</button>
+        <button type="button" class="menu-chip" data-anim="hamster" aria-pressed="true">ハムスター食い</button>
+        <button type="button" class="menu-chip" data-anim="cake" aria-pressed="false">フォーク食べ</button>
         <button type="button" class="menu-chip" data-anim="talk" aria-pressed="false">おしゃべり</button>
         <button type="button" class="menu-chip" data-anim="mic" aria-pressed="false">マイク連動</button>
-        <button type="button" class="menu-chip" data-anim="idle" aria-pressed="false">静止</button>
+        <button type="button" class="menu-chip" data-anim="idle" aria-pressed="false" style="grid-column: span 2;">静止</button>
       </div>
     </div>
 
@@ -744,6 +745,54 @@
       return g;
     }
 
+    function createHamsterCakeChunk() {
+      // Chunky triangular shortcake piece cradled tightly between BOTH little peach paws!
+      const g = new THREE.Group();
+      g.name = 'Hamster_Held_Cake';
+
+      const shape = new THREE.Shape();
+      shape.moveTo(-0.0085, -0.0075);
+      shape.lineTo(0.0085, -0.0075);
+      shape.lineTo(0.0065, 0.0080);
+      shape.quadraticCurveTo(0.0, 0.0095, -0.0065, 0.0080);
+      shape.closePath();
+
+      const layer = (h, y0, mat) => {
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: true, bevelThickness: 0.0007, bevelSize: 0.0006, bevelSegments: 2 });
+        geo.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(geo, mat);
+        m.position.y = y0;
+        m.castShadow = true;
+        return m;
+      };
+      g.add(layer(0.0046, -0.0070, cakeMats.sponge));
+      g.add(layer(0.0032, -0.0024, cakeMats.cream));
+      g.add(layer(0.0044,  0.0008, cakeMats.sponge));
+      g.add(layer(0.0026,  0.0052, cakeMats.cream));
+
+      // Little red strawberry slices peeking on front/sides + tiny berry top!
+      const st1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.0018, 12), cakeMats.berryInner);
+      st1.rotation.x = Math.PI / 2;
+      st1.position.set(-0.0028, -0.0008, 0.0078);
+      g.add(st1);
+      const st2 = st1.clone();
+      st2.position.set(0.0032, -0.0008, 0.0076);
+      g.add(st2);
+
+      const topDollop = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 12, 10), cakeMats.cream);
+      topDollop.scale.set(1.1, 0.65, 1.0);
+      topDollop.position.set(0, 0.0090, 0);
+      g.add(topDollop);
+
+      const topBerry = new THREE.Mesh(new THREE.SphereGeometry(0.0036, 12, 10), cakeMats.berry);
+      topBerry.scale.set(0.95, 1.15, 0.95);
+      topBerry.position.set(0, 0.0124, 0.0008);
+      topBerry.castShadow = true;
+      g.add(topBerry);
+
+      return g;
+    }
+
     function createMouthCakeSmudge(mouthBox) {
       // Adorable whipped cream smears, hint of strawberry pink, & golden cake crumbs right around the mouth & chubby cheek!
       const g = new THREE.Group();
@@ -851,6 +900,7 @@
     const rig = {
       root: null,
       head: null,
+      headFur: null,
       mouth: null,
       tonguePivot: null,
       mouthWorldAnchor: new THREE.Vector3(),
@@ -859,8 +909,12 @@
       eyeR: null,
       armR: null,
       armL: null,
+      fork: null,
+      plateFork: null,
       plateGroup: null,
       forkBite: null,
+      hamsterCake: null,
+      hamsterCakeBasePos: new THREE.Vector3(),
       mouthSmudge: null,
       baseY: 0,
     };
@@ -891,7 +945,7 @@
         if (obj) headGroup.attach(obj);
       }
 
-      // 2. Articulated Mouth + Properly Centered Tongue Pivot (fixes any scaling drift!)
+      // 2. Articulated Mouth + Properly Centered Tongue Pivot
       const mouthObj = findPart(model, 'Mouth_Maroon');
       const tongueObj = findPart(model, 'Tongue_Pink');
       let mouthBox = null;
@@ -908,7 +962,6 @@
         mouthPivot.attach(mouthObj);
 
         if (tongueObj) {
-          // Wrap tongue in its own center-origin pivot so scaling never shifts it downward!
           const tb = new THREE.Box3().setFromObject(tongueObj);
           const tc = tb.getCenter(new THREE.Vector3());
           const tonguePivot = new THREE.Group();
@@ -922,12 +975,24 @@
         headGroup.attach(mouthPivot);
         rig.mouth = mouthPivot;
 
-        // Add messy whipped cream & sponge cake crumbs right around the mouth & cheeks!
+        // Messy whipped cream & sponge cake crumbs right around the mouth & cheeks!
         const smudge = createMouthCakeSmudge(mouthBox);
         model.add(smudge);
         smudge.updateMatrixWorld(true);
         headGroup.attach(smudge);
         rig.mouthSmudge = smudge;
+
+        // Chunk of shortcake held tightly in BOTH paws right beneath the nibbling mouth!
+        const hCake = createHamsterCakeChunk();
+        hCake.position.set(
+          (mouthBox.min.x + mouthBox.max.x) * 0.5,
+          mouthBox.min.y - 0.0155,
+          mouthBox.max.z + 0.0070
+        );
+        hCake.rotation.set(0.30, 0, 0);
+        model.add(hCake);
+        rig.hamsterCake = hCake;
+        rig.hamsterCakeBasePos.copy(hCake.position);
       }
 
       // 3. Nose wiggle pivot
@@ -958,11 +1023,14 @@
         }
       }
       rig.head = headGroup;
+      rig.armRBasePos = new THREE.Vector3();
+      rig.armLBasePos = new THREE.Vector3();
 
-      // 5. Right Arm + Hand + Silver Fork + Speared Cake Bite on the 4 Fork Tines!
+      // 5. Right Arm + Hand + Silver Fork + Speared Cake Bite
       const armRObj = findPart(model, 'Arm_Right_GreyFur');
       const handRObj = findPart(model, 'Hand_Right_Peach');
       const forkObj = findPart(model, 'Fork_MiniatureSilver');
+      let forkCloneForPlate = null;
       if (armRObj) {
         const ab = new THREE.Box3().setFromObject(armRObj);
         const armRPivot = new THREE.Group();
@@ -973,7 +1041,6 @@
         if (handRObj) armRPivot.attach(handRObj);
 
         if (forkObj) {
-          // Find exact world center of the top 4 fork tines before attaching!
           forkObj.updateMatrixWorld(true);
           const fb = new THREE.Box3().setFromObject(forkObj);
           const posAttr = forkObj.geometry.attributes.position;
@@ -987,7 +1054,17 @@
           }
           const tineTip = tipCnt > 0 ? tipSum.divideScalar(tipCnt) : new THREE.Vector3((fb.min.x + fb.max.x) * 0.5, fb.max.y - 0.002, (fb.min.z + fb.max.z) * 0.5);
 
+          // Clone fork to rest neatly beside the cake on the plate during two-handed hamster eating!
+          forkCloneForPlate = forkObj.clone();
+          forkCloneForPlate.geometry = forkObj.geometry.clone();
+          const fCenter = fb.getCenter(new THREE.Vector3());
+          forkCloneForPlate.geometry.translate(-fCenter.x, -fCenter.y, -fCenter.z);
+          forkCloneForPlate.position.set(0.024, 0.0062, 0.014);
+          forkCloneForPlate.rotation.set(Math.PI * 0.5, 0.25, -0.85);
+          forkCloneForPlate.visible = false;
+
           armRPivot.attach(forkObj);
+          rig.fork = forkObj;
 
           const forkBite = createForkCakeBite();
           forkBite.position.copy(tineTip).add(new THREE.Vector3(0.001, -0.0025, 0.0005));
@@ -998,6 +1075,7 @@
           rig.forkBite = forkBite;
         }
         rig.armR = armRPivot;
+        rig.armRBasePos.copy(armRPivot.position);
       }
 
       // 6. Left Arm + Hand
@@ -1012,40 +1090,49 @@
         armLPivot.attach(armLObj);
         if (handLObj) armLPivot.attach(handLObj);
         rig.armL = armLPivot;
+        rig.armLBasePos.copy(armLPivot.position);
       }
 
-      // 7. Strawberry Shortcake Plate neatly framed right in front of the plushie (fits 390px mobile portrait!)
+      // 7. Strawberry Shortcake Plate neatly framed right in front of the plushie
       const plateGroup = createShortcakePlate();
       plateGroup.scale.setScalar(0.84);
       plateGroup.position.set(-0.010, floorY, totalBox.max.z + 0.024);
+      if (forkCloneForPlate) {
+        plateGroup.add(forkCloneForPlate);
+        rig.plateFork = forkCloneForPlate;
+      }
       scene.add(plateGroup);
       rig.plateGroup = plateGroup;
 
-      // Register cake prop meshes for Clay / Wireframe shading switches too!
       const registerProps = (grp) => {
         if (!grp) return;
-        grp.traverse((o) => {
-          if (o.isMesh) origMaterials.set(o, o.material);
-        });
+        grp.traverse((o) => { if (o.isMesh) origMaterials.set(o, o.material); });
       };
       registerProps(rig.plateGroup);
       registerProps(rig.forkBite);
+      registerProps(rig.hamsterCake);
       registerProps(rig.mouthSmudge);
     }
 
     // ---------- Animation Modes & Cake Visibility ----------
-    let animMode = 'cake'; // 'cake' | 'talk' | 'mic' | 'idle'
+    let animMode = 'hamster'; // 'hamster' | 'cake' | 'talk' | 'mic' | 'idle'
     let showCakeProps = true;
     let smoothOpen = 0.25;
+    let smoothCheekPuff = 0.0;
     let tapBurstUntil = 0;
     let nextBlinkAt = performance.now() + 2600;
     let prevCakeCycle = 0;
+    let lastHamsterCrumbAt = 0;
     let manualTestState = null;
 
     function syncCakeVisibility() {
+      const isHamster = animMode === 'hamster';
       if (rig.plateGroup) rig.plateGroup.visible = showCakeProps;
       if (rig.mouthSmudge) rig.mouthSmudge.visible = showCakeProps;
-      if (rig.forkBite && !showCakeProps) rig.forkBite.visible = false;
+      if (rig.hamsterCake) rig.hamsterCake.visible = showCakeProps && isHamster;
+      if (rig.fork) rig.fork.visible = !(isHamster && showCakeProps);
+      if (rig.plateFork) rig.plateFork.visible = isHamster && showCakeProps;
+      if (rig.forkBite && (!showCakeProps || isHamster)) rig.forkBite.visible = false;
       document.querySelectorAll('#cake-prop-group button').forEach((b) => {
         b.setAttribute('aria-pressed', String((b.dataset.cake === 'on') === showCakeProps));
       });
@@ -1076,29 +1163,28 @@
         showToast('マイク連動ON：話しかけると口パクします！');
         return true;
       } catch {
-        showToast('マイクの許可がオフのため、ケーキもぐもぐに戻します');
+        showToast('マイクの許可がオフのため、ハムスター食いに戻します');
         return false;
       }
     }
 
     const ANIM_LABELS = {
-      cake: 'ケーキもぐもぐ',
-      talk: '口パク: おしゃべり',
-      mic:  '口パク: マイク',
-      idle: '動き: OFF',
+      hamster: 'ハムスター食い',
+      cake:    'フォーク食べ',
+      talk:    'おしゃべり',
+      mic:     'マイク連動',
+      idle:    '動き: OFF',
     };
 
     async function setAnimMode(mode) {
       if (animMode === 'mic' && mode !== 'mic') stopMic();
       if (mode === 'mic') {
         const ok = await startMic();
-        if (!ok) mode = 'cake';
+        if (!ok) mode = 'hamster';
       }
       animMode = mode;
-      if (mode === 'cake') {
-        showCakeProps = true;
-        syncCakeVisibility();
-      }
+      if (mode === 'hamster' || mode === 'cake') showCakeProps = true;
+      syncCakeVisibility();
       quickAnimBtn.textContent = ANIM_LABELS[mode];
       quickAnimBtn.classList.toggle('active', mode !== 'idle');
       document.querySelectorAll('#anim-group button').forEach((b) => {
@@ -1107,10 +1193,11 @@
     }
 
     quickAnimBtn.addEventListener('click', () => {
-      const order = ['cake', 'talk', 'idle'];
+      const order = ['hamster', 'cake', 'talk', 'idle'];
       const next = order[(order.indexOf(animMode) + 1) % order.length];
       setAnimMode(next);
-      if (next === 'cake') showToast('ケーキもぐもぐモード！');
+      if (next === 'hamster') showToast('両手もち高速ハムスター食い！');
+      else if (next === 'cake') showToast('フォークでお上品にもぐもぐ！');
       else if (next === 'talk') showToast('おしゃべり口パクモード');
       else showToast('動きを停止しました');
     });
@@ -1147,36 +1234,54 @@
       const t = nowMs * 0.001;
 
       let targetOpen = 0.25;
-      let headPitch = 0;
-      let headRoll = 0;
-      let headBob = 0;
-      let armX = 0, armY = 0, armZ = 0; // Right fork arm angles
-      let leftWave = 0;
-      let forkBiteVisible = showCakeProps;
+      let targetPuff = 0.0; // Cheek pouch puffiness [0..1]
+      let headPitch = 0, headRoll = 0, headBob = 0;
+      let armRX = 0, armRY = 0, armRZ = 0;
+      let armLX = 0, armLY = 0, armLZ = 0;
+      let forkBiteVisible = showCakeProps && animMode === 'cake';
+      let heldCakeScale = 1.0, heldCakeJigX = 0, heldCakeJigY = 0, heldCakeTilt = 0;
+      let noseTwitch = 0;
       let happySquint = 0;
 
       const burstRem = Math.max(0, (tapBurstUntil - nowMs) / 1200);
 
       if (manualTestState !== null) {
-        targetOpen = manualTestState.open;
-        armX = manualTestState.armX || 0;
-        armY = manualTestState.armY || 0;
-        armZ = manualTestState.armZ || 0;
-        headPitch = manualTestState.headPitch || 0;
-        headRoll = manualTestState.headRoll || 0;
-        forkBiteVisible = showCakeProps && (manualTestState.bite !== false);
-        happySquint = manualTestState.squint || 0;
+        targetOpen = manualTestState.open ?? 0.3;
+        targetPuff = manualTestState.puff ?? 0.0;
+        armRX = manualTestState.armRX ?? 0; armRY = manualTestState.armRY ?? 0; armRZ = manualTestState.armRZ ?? 0;
+        armLX = manualTestState.armLX ?? 0; armLY = manualTestState.armLY ?? 0; armLZ = manualTestState.armLZ ?? 0;
+        headPitch = manualTestState.headPitch ?? 0;
+        headRoll = manualTestState.headRoll ?? 0;
+        forkBiteVisible = showCakeProps && animMode === 'cake' && (manualTestState.bite !== false);
+        happySquint = manualTestState.squint ?? 0;
+        heldCakeScale = manualTestState.cakeScale ?? 1.0;
+      } else if (burstRem > 0 && animMode === 'hamster') {
+        // Excited turbo hamster overdrive nibble when tapped!
+        const bt = (1 - burstRem) * Math.PI * 18;
+        const nib = Math.sin(bt) * 0.5 + 0.5;
+        targetOpen = 0.10 + 0.72 * nib;
+        targetPuff = 0.95;
+        armRX = -0.36 + 0.08 * Math.sin(bt);
+        armRY = 0.76 + 0.06 * Math.cos(bt);
+        armRZ = -0.30;
+        armLX = -0.44 + 0.08 * Math.cos(bt);
+        armLY = -0.80 - 0.06 * Math.sin(bt);
+        armLZ = 0.32;
+        headPitch = 0.12 + 0.05 * nib;
+        headRoll = 0.06 * Math.sin(bt * 0.25);
+        headBob = 0.0018 * nib;
+        noseTwitch = Math.sin(bt * 1.4);
+        heldCakeJigY = 0.0014 * Math.sin(bt);
+        heldCakeTilt = 0.14 * Math.sin(bt * 0.5);
+        happySquint = 0.45;
       } else if (burstRem > 0) {
-        // Excited tap-to-eat reaction: big Aaaah bite + rapid happy chewing!
         const p = 1 - burstRem;
         if (p < 0.42) {
           const k = Math.sin((p / 0.42) * Math.PI);
           targetOpen = 0.14 + 0.86 * k;
-          armX = 0.18 * k;
-          armY = 0.62 * k;
-          armZ = -0.34 * k;
+          armRX = 0.18 * k; armRY = 0.62 * k; armRZ = -0.34 * k;
           headPitch = -0.09 * k;
-          forkBiteVisible = showCakeProps && p < 0.28;
+          forkBiteVisible = showCakeProps && animMode === 'cake' && p < 0.28;
         } else {
           const cp = (p - 0.42) / 0.58;
           const chew = Math.sin(cp * Math.PI * 6) * 0.5 + 0.5;
@@ -1184,16 +1289,98 @@
           headPitch = 0.04 * chew;
           headRoll = 0.07 * Math.sin(cp * Math.PI * 4);
           headBob = 0.0020 * chew;
-          leftWave = 0.30 * Math.sin(cp * Math.PI * 4);
+          armLZ = 0.30 * Math.sin(cp * Math.PI * 4);
           forkBiteVisible = false;
           happySquint = 0.45 * Math.sin(cp * Math.PI);
         }
+      } else if (animMode === 'hamster') {
+        // 5.2-second Authentic Hamster Eating Cycle:
+        //   0.00 - 0.56: Rapid-fire two-handed "ハムハム・カリカリ" nibbling! Cheeks puff up gradually!
+        //   0.56 - 0.78: Cute freeze ("頬袋パンパンでキョトン…") blinking innocently while holding cake!
+        //   0.78 - 0.90: Gulp & tiny happy chew ("ごっくん！") -> cheeks deflate slightly
+        //   0.90 - 1.00: Grabs fresh yummy chunk and dips back in!
+        const cyc = (t % 5.2) / 5.2;
+
+        // Base two-handed cradling pose (both stitched paws hugging the shortcake chunk right under the mouth!)
+        const holdRX = -0.34, holdRY = 0.76, holdRZ = -0.28;
+        const holdLX = -0.42, holdLY = -0.80, holdLZ = 0.30;
+
+        if (cyc < 0.56) {
+          const u = cyc / 0.56;
+          // Rapid-fire hamster nibbling (~15 Hz!) with tiny micro-pauses
+          const fast = Math.sin(t * 42.0) * 0.5 + 0.5;
+          const pulse = 0.65 + 0.35 * Math.sin(t * 9.5);
+          targetOpen = 0.06 + (0.48 * fast + 0.14) * pulse;
+          // Cheek pouches progressively puff up as it stuffs cake in!
+          targetPuff = Math.min(1.0, 0.18 + u * 0.85);
+          // Alternating tiny rapid paw adjustments turning the cake while nibbling!
+          const pawAlt = Math.sin(t * 28.0);
+          armRX = holdRX + 0.07 * pawAlt;
+          armRY = holdRY + 0.05 * Math.cos(t * 21.0);
+          armRZ = holdRZ - 0.04 * pawAlt;
+          armLX = holdLX - 0.07 * pawAlt;
+          armLY = holdLY - 0.05 * Math.cos(t * 21.0);
+          armLZ = holdLZ + 0.04 * pawAlt;
+
+          headPitch = 0.13 + 0.045 * fast; // Head dipped slightly down nibbling the cake!
+          headRoll = 0.04 * Math.sin(t * 7.0);
+          headBob = 0.0010 * fast;
+          noseTwitch = Math.sin(t * 44.0);
+          heldCakeScale = 1.0 - 0.24 * u; // Cake visibly gets nibbled smaller!
+          heldCakeJigX = 0.0008 * pawAlt;
+          heldCakeJigY = 0.0012 * fast;
+          heldCakeTilt = 0.12 * Math.sin(t * 14.0);
+          happySquint = 0.24 * pulse;
+
+          // Sprinkle tiny crumbs periodically during turbo nibbling!
+          if (showCakeProps && nowMs - lastHamsterCrumbAt > 460) {
+            lastHamsterCrumbAt = nowMs;
+            rig.mouth.getWorldPosition(rig.mouthWorldAnchor);
+            spawnCrumbBurst(rig.mouthWorldAnchor);
+          }
+        } else if (cyc < 0.78) {
+          // Cute "caught eating" freeze with MAX stuffed cheek pouches! ("キョトン…")
+          const u = (cyc - 0.56) / 0.22;
+          const lookUp = Math.sin(Math.min(1, u * 3.0) * Math.PI * 0.5);
+          targetOpen = 0.08 + 0.06 * Math.sin(t * 18.0); // Tiny residual lip movement
+          targetPuff = 1.0; // FULL STUFFED CHEEK POUCHES!
+          armRX = holdRX + 0.06 * lookUp;
+          armRY = holdRY;
+          armRZ = holdRZ;
+          armLX = holdLX + 0.06 * lookUp;
+          armLY = holdLY;
+          armLZ = holdLZ;
+          headPitch = 0.13 * (1 - lookUp) - 0.04 * lookUp; // Looks up innocently at you!
+          headRoll = 0.09 * Math.sin(u * Math.PI);
+          noseTwitch = Math.sin(t * 22.0) * 0.5;
+          heldCakeScale = 0.76;
+          heldCakeJigY = -0.0015 * lookUp;
+        } else if (cyc < 0.90) {
+          // Swallow ("ごっくん！") -> cheeks deflate smoothly
+          const u = (cyc - 0.78) / 0.12;
+          const gulp = Math.sin(u * Math.PI);
+          targetOpen = 0.10 + 0.22 * gulp;
+          targetPuff = 1.0 - 0.82 * u;
+          armRX = holdRX + 0.05; armRY = holdRY; armRZ = holdRZ;
+          armLX = holdLX + 0.05; armLY = holdLY; armLZ = holdLZ;
+          headPitch = -0.04 + 0.10 * gulp;
+          headBob = -0.0012 * gulp;
+          heldCakeScale = 0.76;
+          happySquint = 0.55 * gulp;
+        } else {
+          // Dip paws briefly toward plate & pop up with a fresh plump piece of cake!
+          const u = (cyc - 0.90) / 0.10;
+          const dip = Math.sin(u * Math.PI);
+          targetOpen = 0.18;
+          targetPuff = 0.18;
+          armRX = holdRX + 0.45 * dip; armRY = holdRY - 0.18 * dip; armRZ = holdRZ;
+          armLX = holdLX + 0.45 * dip; armLY = holdLY + 0.18 * dip; armLZ = holdLZ;
+          headPitch = 0.16 * dip + 0.10 * (1 - dip);
+          heldCakeScale = u < 0.5 ? 0.76 * (1 - dip * 0.5) : 0.70 + 0.30 * ((u - 0.5) * 2);
+          heldCakeJigY = -0.006 * dip;
+        }
       } else if (animMode === 'cake') {
-        // 4.2-second Cake-Eating Loop:
-        //   0.00 - 0.22: Scoop fork forward-down toward the shortcake on the plate
-        //   0.22 - 0.50: Arc fork with cake bite forward & inward right up to mouth ("あ〜ん！")
-        //   0.50 - 0.58: Chomp shut ("ぱくっ！") -> cake bite eaten + crumb puff!
-        //   0.58 - 1.00: Happy chewing ("もぐもぐもぐ") with bouncy head & cheeks!
+        // 4.2-second Polite Fork-Eating Loop
         const cyc = (t % 4.2) / 4.2;
         if (prevCakeCycle < 0.51 && cyc >= 0.51 && showCakeProps) {
           rig.mouth.getWorldPosition(rig.mouthWorldAnchor);
@@ -1203,29 +1390,21 @@
 
         if (cyc < 0.22) {
           const s = Math.sin((cyc / 0.22) * Math.PI);
-          armX = 0.52 * s;
-          armY = 0.24 * s;
-          armZ = -0.08 * s;
-          headPitch = 0.11 * s;
-          headRoll = -0.05 * s;
+          armRX = 0.52 * s; armRY = 0.24 * s; armRZ = -0.08 * s;
+          headPitch = 0.11 * s; headRoll = -0.05 * s;
           targetOpen = 0.16 + 0.14 * s;
           forkBiteVisible = showCakeProps && cyc > 0.11;
         } else if (cyc < 0.50) {
           const u = (cyc - 0.22) / 0.28;
           const lift = Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.5);
-          armX = 0.18 * lift;
-          armY = 0.62 * lift;
-          armZ = -0.34 * lift;
-          headPitch = -0.09 * lift;
-          headRoll = -0.04 * lift;
+          armRX = 0.18 * lift; armRY = 0.62 * lift; armRZ = -0.34 * lift;
+          headPitch = -0.09 * lift; headRoll = -0.04 * lift;
           targetOpen = 0.15 + 0.85 * Math.pow(lift, 0.85);
           forkBiteVisible = showCakeProps;
         } else if (cyc < 0.58) {
           const u = (cyc - 0.50) / 0.08;
           const hold = 1 - u;
-          armX = 0.18 * hold;
-          armY = 0.62 * hold;
-          armZ = -0.34 * hold;
+          armRX = 0.18 * hold; armRY = 0.62 * hold; armRZ = -0.34 * hold;
           targetOpen = 0.95 * (1 - u) + 0.08 * u;
           headPitch = -0.07 * hold + 0.05 * u;
           forkBiteVisible = false;
@@ -1233,12 +1412,13 @@
           const cp = (cyc - 0.58) / 0.42;
           const chew = Math.sin(cp * Math.PI * 8) * 0.5 + 0.5;
           targetOpen = 0.06 + 0.52 * Math.pow(chew, 1.35);
+          targetPuff = 0.35 * Math.sin(cp * Math.PI);
           headPitch = 0.045 * chew;
           headRoll = 0.065 * Math.sin(cp * Math.PI * 4);
           headBob = 0.0017 * chew;
-          armX = 0.10 * Math.sin(cp * Math.PI * 2);
-          armY = 0.14 * Math.sin(cp * Math.PI * 2);
-          leftWave = 0.20 * Math.sin(cp * Math.PI * 4);
+          armRX = 0.10 * Math.sin(cp * Math.PI * 2);
+          armRY = 0.14 * Math.sin(cp * Math.PI * 2);
+          armLZ = 0.20 * Math.sin(cp * Math.PI * 4);
           forkBiteVisible = false;
           happySquint = 0.35 * Math.sin(cp * Math.PI);
         }
@@ -1255,23 +1435,25 @@
         headPitch = -0.05 * targetOpen + 0.02 * Math.sin(t * 1.9);
         headRoll = 0.055 * Math.sin(t * 1.45) * (0.4 + 0.6 * speaking);
         headBob = 0.0012 * Math.sin(t * 3.8) * speaking;
-        armX = -0.18 * Math.max(0, Math.sin(t * 2.2)) * speaking;
-        leftWave = 0.12 * Math.sin(t * 2.8) * speaking;
+        armRX = -0.18 * Math.max(0, Math.sin(t * 2.2)) * speaking;
+        armLZ = 0.12 * Math.sin(t * 2.8) * speaking;
       } else if (animMode === 'mic') {
         const vol = sampleMicVolume();
         targetOpen = 0.05 + vol * 0.95;
         headPitch = -0.07 * vol;
         headRoll = 0.04 * Math.sin(t * 2.0);
-        armX = -0.25 * vol;
+        armRX = -0.25 * vol;
       } else {
         targetOpen = 0.30;
         headBob = 0.0005 * Math.sin(t * 1.8);
       }
 
-      const alpha = (manualTestState !== null) ? 1.0 : (animMode === 'mic' ? 0.38 : 0.24);
+      const alpha = (manualTestState !== null) ? 1.0 : (animMode === 'hamster' ? 0.58 : (animMode === 'mic' ? 0.38 : 0.24));
       smoothOpen += (targetOpen - smoothOpen) * alpha;
+      const puffAlpha = (manualTestState !== null) ? 1.0 : 0.12;
+      smoothCheekPuff += (targetPuff - smoothCheekPuff) * puffAlpha;
 
-      // Mouth jaw opening cleanly from top-lip pivot
+      // Mouth & Tongue
       rig.mouth.scale.set(
         0.84 + smoothOpen * 0.36,
         0.14 + smoothOpen * 1.45,
@@ -1283,27 +1465,54 @@
         rig.tonguePivot.scale.set(0.75 + 0.30 * tVis, 0.55 + 0.55 * tVis, 0.85 + 0.20 * tVis);
       }
 
+      // Hamster nose twitch ("鼻ぴくぴく")
       if (rig.nose) {
-        rig.nose.rotation.x = -0.08 * smoothOpen;
-        rig.nose.scale.set(1 + 0.03 * smoothOpen, 1 - 0.02 * smoothOpen, 1);
+        rig.nose.rotation.x = -0.08 * smoothOpen + 0.10 * noseTwitch;
+        rig.nose.scale.set(1 + 0.04 * smoothOpen, 1 - 0.03 * smoothOpen + 0.04 * noseTwitch, 1);
       }
 
+      // Head tilt + STUFFED CHEEK POUCH PUFFING ("頬袋ぷっくり！")
       rig.head.rotation.x = headPitch;
       rig.head.rotation.z = headRoll;
+      rig.head.scale.set(
+        1.0 + 0.13 * smoothCheekPuff,
+        1.0 - 0.03 * smoothCheekPuff,
+        1.0 + 0.06 * smoothCheekPuff
+      );
       rig.root.position.y = rig.baseY + headBob;
 
+      // Both Arms + Fork Bite + Two-Handed Held Cake Chunk
+      const hug = (animMode === 'hamster' && showCakeProps) ? 1.0 : 0.0;
       if (rig.armR) {
-        rig.armR.rotation.set(armX, armY, armZ);
-      }
-      if (rig.forkBite) {
-        rig.forkBite.visible = forkBiteVisible;
+        rig.armR.rotation.set(armRX, armRY, armRZ);
+        rig.armR.position.set(
+          rig.armRBasePos.x + 0.0095 * hug,
+          rig.armRBasePos.y + 0.0020 * hug,
+          rig.armRBasePos.z + 0.0095 * hug
+        );
       }
       if (rig.armL) {
-        rig.armL.rotation.z = 0.24 * leftWave;
-        rig.armL.rotation.x = -0.15 * Math.abs(leftWave);
+        rig.armL.rotation.set(armLX, armLY, armLZ);
+        rig.armL.position.set(
+          rig.armLBasePos.x - 0.0095 * hug,
+          rig.armLBasePos.y + 0.0035 * hug,
+          rig.armLBasePos.z + 0.0095 * hug
+        );
+      }
+      if (rig.forkBite) rig.forkBite.visible = forkBiteVisible;
+
+      if (rig.hamsterCake) {
+        rig.hamsterCake.visible = showCakeProps && animMode === 'hamster';
+        rig.hamsterCake.scale.set(heldCakeScale * 1.18, heldCakeScale, heldCakeScale);
+        rig.hamsterCake.position.set(
+          rig.hamsterCakeBasePos.x + heldCakeJigX,
+          rig.hamsterCakeBasePos.y + heldCakeJigY,
+          rig.hamsterCakeBasePos.z
+        );
+        rig.hamsterCake.rotation.set(0.30, heldCakeTilt, heldCakeTilt * 0.5);
       }
 
-      // Natural periodic blinking + happy chewing squint
+      // Periodic blinking + happy eating squint
       let blinkScaleY = 1.0 - 0.28 * happySquint;
       if (manualTestState === null && animMode !== 'idle') {
         const blinkElapsed = nowMs - nextBlinkAt;
