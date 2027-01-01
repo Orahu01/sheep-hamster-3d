@@ -798,22 +798,22 @@ function frameToWorld(frame, lx, ly, lz) {
 }
 
 /**
- * Builds one gentle, soft matte-cocoa kawaii eye (snugly nestled into the mochi surface,
- * NOT a protruding glossy doll eyeball!).
+ * Builds one gentle, matte kyomu-kawaii dot eye (small, round, wide-set, NO white catchlight!)
+ * for that iconic Japanese deadpan-squishy healing vibe.
  *
  * Smooth morphs:
- *   normal: warm round-oval button eye (●)
- *   blink:  peaceful soft downward closed curve (◡)
- *   happy:  joyful upward smiling rainbow arc (◠)
- *   sleepy: cozy peaceful drowsy closed-crescent (˘) — zero creepy half-open glare!
- *   pout:   cute slightly-narrowed sulky bean eye (gentle & adorable)
+ *   normal: small matte round ink-dot eye (●) — blank, peaceful, zero-thoughts cute!
+ *   blink:  quiet horizontal closed line (―)
+ *   happy:  soft cheerful smiling arc (◠) — charming contrast with the blank rest face!
+ *   sleepy: drowsy softly-drooped closed line (˘)
+ *   pout:   tiny deadpan narrowed dot eye (pushed slightly forward to clear puffed cheeks)
  */
 function buildEyeGeom(frame, side, cfg) {
   // side: +1 for Left eye (+X), -1 for Right eye (-X)
-  const rx = cfg.eyeRx ?? 0.036;
-  const ry = cfg.eyeRy ?? 0.041;
-  const rz = cfg.eyeRz ?? 0.013;
-  const embed = cfg.eyeEmbed ?? 0.002;
+  const rx = cfg.eyeRx ?? 0.027;
+  const ry = cfg.eyeRy ?? 0.029;
+  const rz = cfg.eyeRz ?? 0.010;
+  const embed = cfg.eyeEmbed ?? 0.0018;
 
   const segU = 22;
   const segV = 14;
@@ -843,12 +843,11 @@ function buildEyeGeom(frame, side, cfg) {
     for (let iu = 0; iu <= segU; iu++) {
       const u = iu / segU;
       const th = (u - 0.5) * Math.PI * 2;
-      const ux = Math.sin(th) * cPhi; // -1..1 horizontal
-      const uy = sPhi;                // -1..1 vertical
-      const uz = Math.cos(th) * cPhi; // -1..1 depth
+      const ux = Math.sin(th) * cPhi;
+      const uy = sPhi;
+      const uz = Math.cos(th) * cPhi;
 
-      // Subtle curve hugging onto the head surface so side views never look bulgy
-      const hugZ = -(ux * ux) * 0.0035;
+      const hugZ = -(ux * ux) * 0.0025;
       const lx = ux * rx;
       const ly = uy * ry;
       const lz = uz * rz + embed + hugZ;
@@ -861,10 +860,10 @@ function buildEyeGeom(frame, side, cfg) {
       uvs[idx * 2] = u;
       uvs[idx * 2 + 1] = 1 - v;
 
-      // 1. BLINK -> gentle peaceful closed curve ◡
+      // 1. BLINK -> quiet, deadpan soft closed line (― / subtle ◡)
       {
-        const bx = ux * rx * 1.25;
-        const by = uy * ry * 0.14 - (1 - ux * ux) * 0.008 - 0.003;
+        const bx = ux * rx * 1.38;
+        const by = uy * ry * 0.16 - (1 - ux * ux) * 0.003 - 0.002;
         const bz = uz * rz * 0.55 + embed + 0.002 + hugZ;
         const p = frameToWorld(frame, bx, by, bz);
         morphs.blink[idx * 3] = p[0] - base[0];
@@ -872,10 +871,10 @@ function buildEyeGeom(frame, side, cfg) {
         morphs.blink[idx * 3 + 2] = p[2] - base[2];
       }
 
-      // 2. HAPPY -> cheerful warm smiling arc ◠
+      // 2. HAPPY -> gentle warm smiling arc (◠)
       {
-        const hx = ux * rx * 1.28;
-        const hy = uy * ry * 0.18 + (1 - ux * ux) * 0.020 + 0.004;
+        const hx = ux * rx * 1.44;
+        const hy = uy * ry * 0.20 + (1 - ux * ux) * 0.017 + 0.003;
         const hz = uz * rz * 0.55 + embed + 0.003 + hugZ;
         const p = frameToWorld(frame, hx, hy, hz);
         morphs.happy[idx * 3] = p[0] - base[0];
@@ -883,12 +882,11 @@ function buildEyeGeom(frame, side, cfg) {
         morphs.happy[idx * 3 + 2] = p[2] - base[2];
       }
 
-      // 3. SLEEPY -> cozy peaceful drowsy closed-crescent (˘ ˘) — gentle & healing, ZERO scary stare!
+      // 3. SLEEPY -> peaceful drowsy closed-crescent (˘ ˘)
       {
-        // Outer corners droop slightly down while forming a soft relaxed horizontal-crescent line
-        const droopTilt = -ux * side * 0.005;
-        const sx = ux * rx * 1.24;
-        const sy = uy * ry * 0.17 - (1 - ux * ux) * 0.011 + droopTilt - 0.006;
+        const droopTilt = -ux * side * 0.004;
+        const sx = ux * rx * 1.38;
+        const sy = uy * ry * 0.19 - (1 - ux * ux) * 0.008 + droopTilt - 0.004;
         const sz = uz * rz * 0.58 + embed + 0.002 + hugZ;
         const p = frameToWorld(frame, sx, sy, sz);
         morphs.sleepy[idx * 3] = p[0] - base[0];
@@ -896,11 +894,11 @@ function buildEyeGeom(frame, side, cfg) {
         morphs.sleepy[idx * 3 + 2] = p[2] - base[2];
       }
 
-      // 4. POUT -> cute softly-squinted sulky bean eye (pushed slightly forward to clear puffed cheeks!)
+      // 4. POUT -> cute deadpan slightly-narrowed dot eye (pushed slightly forward to clear puffed cheeks!)
       {
-        const px = ux * rx * 1.00;
-        const innerSlant = (-ux * side) * 0.003;
-        const py = uy * ry * 0.84 + innerSlant - 0.002;
+        const px = ux * rx * 1.05;
+        const innerSlant = (-ux * side) * 0.0025;
+        const py = uy * ry * 0.80 + innerSlant - 0.002;
         const pz = uz * rz * 0.92 + embed + 0.0065 + hugZ;
         const p = frameToWorld(frame, px, py, pz);
         morphs.pout[idx * 3] = p[0] - base[0];
@@ -1209,36 +1207,38 @@ function buildMouthAssembly(pointFn, mouthV, cfg) {
     const isLower = sp < 0 ? -sp : 0;
     const isUpper = sp > 0 ? sp : 0;
 
-    // normalOffset ~ +0.0022 with tubeR=0.0046 means the back half of the lip rim
+    // normalOffset ~ +0.0020 with tubeR=0.0045 means the back half of the lip rim
     // is firmly embedded INTO the face surface -> ZERO floating gap from any angle!
     if (state === 'rest') {
-      const mx = cp * wRest;
-      const smileArc = cp * cp * 0.011;
-      const omega = catStyle ? -Math.abs(cp) * (1 - Math.abs(cp)) * 0.018 : 0;
-      const my = sp * 0.0038 + smileArc + omega - 0.003;
-      return [mx, my, 0.0020];
+      // Kyomu-kawaii tiny relaxed deadpan mouth (minimal flat-gentle line / ultra-soft ω)
+      const mx = cp * (wRest * 0.78);
+      const gentle = cp * cp * 0.003;
+      const omega = catStyle ? -Math.abs(cp) * (1 - Math.abs(cp)) * 0.008 : 0;
+      const my = sp * 0.0032 + gentle + omega - 0.002;
+      return [mx, my, 0.0018];
     }
     if (state === 'mouthOpen') {
-      const mx = cp * (wRest * 1.15);
-      const my = isUpper * 0.014 - isLower * 0.052 + cp * cp * 0.006 - 0.004;
+      // Adorable round 'o' / 'D' mouth opening while eyes stay blankly deadpan!
+      const mx = cp * (wRest * 1.05);
+      const my = isUpper * 0.013 - isLower * 0.048 + cp * cp * 0.004 - 0.004;
       return [mx, my, 0.0024];
     }
     if (state === 'happy') {
-      const mx = cp * (wRest * 1.35);
-      const my = sp * 0.005 + cp * cp * 0.022 - 0.005;
+      const mx = cp * (wRest * 1.28);
+      const my = sp * 0.0045 + cp * cp * 0.020 - 0.004;
       return [mx, my, 0.0022];
     }
     if (state === 'sleepy') {
-      const mx = cp * (wRest * 0.56);
-      const my = sp * 0.019 - 0.004;
+      const mx = cp * (wRest * 0.50);
+      const my = sp * 0.017 - 0.004;
       return [mx, my, 0.0024];
     }
     if (state === 'pout') {
-      const mx = cp * (wRest * 0.92);
-      const my = sp * 0.0040 - cp * cp * 0.017 + 0.006;
+      const mx = cp * (wRest * 0.86);
+      const my = sp * 0.0038 - cp * cp * 0.016 + 0.006;
       return [mx, my, 0.0032];
     }
-    return [0, 0, 0.0020];
+    return [0, 0, 0.0018];
   };
 
   const tubeR = 0.0048;
@@ -1949,40 +1949,33 @@ function assembleCharacter({
   const matEye = builder.addMaterial({
     name: `${id}_EyeMat`,
     colorHex: eyeColorHex,
-    roughness: 0.78,
+    roughness: 0.90,
     metallic: 0.0,
-  });
-  const matHighlight = builder.addMaterial({
-    name: `${id}_EyeHighlightMat`,
-    colorHex: '#FFFDF7',
-    roughness: 0.55,
-    emissiveHex: '#FFFDF7',
-    emissiveStrength: 0.35,
   });
   const matBrow = builder.addMaterial({
     name: `${id}_BrowMat`,
     colorHex: browColorHex,
-    roughness: 0.80,
+    roughness: 0.85,
   });
   const matBlush = builder.addMaterial({
     name: `${id}_CheekBlushMat`,
     colorHex: blushColorHex,
-    roughness: 0.88,
+    roughness: 0.90,
   });
   const matMouthRim = builder.addMaterial({
     name: `${id}_MouthRimMat`,
     colorHex: mouthRimHex,
-    roughness: 0.70,
+    roughness: 0.78,
   });
   const matMouthInner = builder.addMaterial({
     name: `${id}_MouthInnerMat`,
     colorHex: mouthInnerHex,
-    roughness: 0.78,
+    roughness: 0.82,
   });
   const matTongue = builder.addMaterial({
     name: `${id}_TongueMat`,
     colorHex: tongueHex,
-    roughness: 0.65,
+    roughness: 0.70,
   });
 
   const pivotChildren = [];
@@ -2006,7 +1999,7 @@ function assembleCharacter({
     extraBodyMeshesFn({ builder, addMorphPart, pivotChildren, bodyPointFn });
   }
 
-  // 2. Expressive Facial Rig (Soft Matte Kawaii Eyes, Tiny Warm Catchlights, Expression Brows, Blushes, Mouth/Beak)
+  // 2. Expressive Facial Rig (Highlight-free Matte Kyomu-Kawaii Dot Eyes, Expression Brows, Blushes, Mouth/Beak)
   const eyeV = faceCfg.eyeV;
   const eyeTheta = faceCfg.eyeTheta; // radians from +Z center
   const frameEyeL = sampleSurfaceFrame(bodyPointFn, eyeV, eyeTheta);
@@ -2014,8 +2007,6 @@ function assembleCharacter({
 
   addMorphPart('Eye_L', buildEyeGeom(frameEyeL, 1, faceCfg), matEye);
   addMorphPart('Eye_R', buildEyeGeom(frameEyeR, -1, faceCfg), matEye);
-  addMorphPart('EyeHighlight_L', buildEyeHighlightGeom(frameEyeL, 1, faceCfg), matHighlight);
-  addMorphPart('EyeHighlight_R', buildEyeHighlightGeom(frameEyeR, -1, faceCfg), matHighlight);
   addMorphPart('Brow_L', buildBrowGeom(frameEyeL, 1, faceCfg), matBrow);
   addMorphPart('Brow_R', buildBrowGeom(frameEyeR, -1, faceCfg), matBrow);
 
@@ -2172,17 +2163,17 @@ function buildMochifuku() {
     mouthInnerHex: '#A63A4F',
     tongueHex: '#FF94A8',
     faceCfg: {
-      eyeV: 0.605,
-      eyeTheta: 0.44,
-      eyeRx: 0.035,
-      eyeRy: 0.040,
+      eyeV: 0.60,
+      eyeTheta: 0.47,
+      eyeRx: 0.027,
+      eyeRy: 0.029,
       blushV: 0.535,
-      blushTheta: 0.62,
-      blushRx: 0.056,
-      blushRy: 0.030,
+      blushTheta: 0.65,
+      blushRx: 0.052,
+      blushRy: 0.027,
       mouthV: 0.545,
-      mouthWidth: 0.042,
-      catMouth: true,
+      mouthWidth: 0.038,
+      catMouth: false,
       cheekY: 0.54,
       cheekSpreadX: 0.22,
       cheekZ: 0.28,
@@ -2200,8 +2191,8 @@ function buildMochifuku() {
       });
 
       const makeArm = (side) => {
-        const raw = createEllipsoid(0.072, 0.095, 0.070, 14, 10, (x, y, z) => [x, y - 0.045, z]);
-        const armG = transformGeom(raw, (x, y, z) => rotateXYZ(x, y, z, -0.25, 0, side * 0.55));
+        const raw = createEllipsoid(0.068, 0.092, 0.066, 14, 10, (x, y, z) => [x, y - 0.045, z]);
+        const armG = transformGeom(raw, (x, y, z) => rotateXYZ(x, y, z, -0.14, 0, side * 0.34));
         addUniformSquishMorph(armG, [side * 0.34, 0.36, 0.10], [side * 0.34, 0.36, 0.10]);
         const meshIdx = builder.addMesh(side > 0 ? 'Arm_L' : 'Arm_R', armG, matLimb, true);
         const nodeIdx = builder.addNode({
@@ -2402,16 +2393,16 @@ function buildMitaran() {
     mouthInnerHex: '#94372E',
     tongueHex: '#F78A7E',
     faceCfg: {
-      eyeV: 0.635,
-      eyeTheta: 0.44,
-      eyeRx: 0.035,
-      eyeRy: 0.040,
+      eyeV: 0.63,
+      eyeTheta: 0.47,
+      eyeRx: 0.027,
+      eyeRy: 0.029,
       blushV: 0.565,
-      blushTheta: 0.63,
-      blushRx: 0.056,
-      blushRy: 0.030,
+      blushTheta: 0.65,
+      blushRx: 0.052,
+      blushRy: 0.027,
       mouthV: 0.575,
-      mouthWidth: 0.044,
+      mouthWidth: 0.039,
       catMouth: false,
       cheekY: 0.58,
       cheekSpreadX: 0.22,
@@ -2650,14 +2641,14 @@ function buildYukimaru() {
     tongueHex: '#FF919D',
     beakHex: '#F4A948',
     faceCfg: {
-      eyeV: 0.575,
-      eyeTheta: 0.45,
-      eyeRx: 0.033,
-      eyeRy: 0.036,
+      eyeV: 0.57,
+      eyeTheta: 0.48,
+      eyeRx: 0.026,
+      eyeRy: 0.027,
       blushV: 0.495,
-      blushTheta: 0.64,
-      blushRx: 0.056,
-      blushRy: 0.030,
+      blushTheta: 0.67,
+      blushRx: 0.052,
+      blushRy: 0.027,
       mouthV: 0.53,
       cheekY: 0.50,
       cheekSpreadX: 0.24,
@@ -2967,17 +2958,17 @@ function buildKororisu() {
     mouthInnerHex: '#963A40',
     tongueHex: '#FF8FA0',
     faceCfg: {
-      eyeV: 0.655,
-      eyeTheta: 0.43,
-      eyeRx: 0.035,
-      eyeRy: 0.040,
+      eyeV: 0.65,
+      eyeTheta: 0.47,
+      eyeRx: 0.027,
+      eyeRy: 0.029,
       blushV: 0.58,
-      blushTheta: 0.64,
-      blushRx: 0.056,
-      blushRy: 0.030,
+      blushTheta: 0.66,
+      blushRx: 0.052,
+      blushRy: 0.027,
       mouthV: 0.57,
-      mouthWidth: 0.040,
-      catMouth: true,
+      mouthWidth: 0.037,
+      catMouth: false,
       cheekY: 0.60,
       cheekSpreadX: 0.24,
       cheekZ: 0.27,

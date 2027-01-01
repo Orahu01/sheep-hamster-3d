@@ -25,6 +25,27 @@
   <style>
     :root {
       color-scheme: light dark;
+      /* 虚無かわUI（デフォルト）：余白・墨色・極細線・静かな霧 */
+      --bg: light-dark(#f3f2ef, #151516);
+      --surface: light-dark(rgba(250, 250, 248, 0.78), rgba(26, 26, 28, 0.80));
+      --surface-solid: light-dark(#fafaf8, #1e1e20);
+      --surface-soft: light-dark(#eae9e4, #28282b);
+      --border: light-dark(rgba(40, 40, 38, 0.14), rgba(236, 236, 232, 0.14));
+      --fg: light-dark(#2a2a28, #ecebe6);
+      --muted: light-dark(#767570, #9d9c96);
+      --accent: light-dark(#323230, #e6e4de);
+      --accent-fg: light-dark(#fafaf8, #181818);
+      --accent-2: light-dark(#4f5650, #b8c2b8);
+      --accent-2-fg: light-dark(#fafaf8, #141714);
+      --focus: light-dark(#1a1a1a, #f2f2ee);
+      --shadow: light-dark(0 2px 14px rgba(0, 0, 0, 0.045), 0 4px 18px rgba(0, 0, 0, 0.35));
+      --radius-lg: 10px;
+      --radius-md: 8px;
+      --radius-pill: 999px;
+      --tracking: 0.08em;
+    }
+
+    :root[data-ui="warm"] {
       --bg: light-dark(#f8f3eb, #171514);
       --surface: light-dark(rgba(255, 252, 247, 0.88), rgba(32, 28, 26, 0.88));
       --surface-solid: light-dark(#fffdf9, #24201e);
@@ -40,7 +61,7 @@
       --shadow: light-dark(0 10px 30px rgba(68, 43, 24, 0.12), 0 12px 34px rgba(0, 0, 0, 0.48));
       --radius-lg: 18px;
       --radius-md: 12px;
-      --radius-pill: 999px;
+      --tracking: 0.02em;
     }
 
     :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -64,8 +85,12 @@
       overflow: hidden;
       background: var(--bg);
       color: var(--fg);
+      font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+      letter-spacing: var(--tracking);
+      line-height: 1.5;
+    }
+    :root[data-ui="warm"] body {
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif;
-      line-height: 1.45;
     }
 
     .visually-hidden:where(:not(:focus-within, :active)) {
@@ -582,12 +607,12 @@
   <header class="top-bar">
     <div class="brand-pill">
       <span class="brand-dot" id="brand-dot" aria-hidden="true"></span>
-      <h1>もちもち3Dキャラ モデル集</h1>
-      <span class="brand-sub">独立GLBパック</span>
+      <h1>もちもち虚無キャラ 3D</h1>
+      <span class="brand-sub">独立GLB</span>
     </div>
     <div class="top-actions">
-      <button type="button" class="pill-btn secondary" id="btn-scene-cycle" aria-label="背景シーンを切り替え">
-        背景: <span id="scene-label">スタジオ</span>
+      <button type="button" class="pill-btn secondary" id="btn-scene-cycle" aria-label="背景空間を切り替え">
+        空間: <span id="scene-label">虚無</span>
       </button>
       <button type="button" class="pill-btn" id="btn-toggle-inspector" aria-expanded="true" aria-controls="inspector-panel">
         仕様・調整
@@ -621,9 +646,9 @@
     </section>
 
     <section class="panel-section">
-      <h3 class="section-title">日常シーン背景プレビュー</h3>
-      <div class="chip-grid" id="scene-group" role="group" aria-label="背景シーン選択">
-        <button type="button" class="chip-btn" data-scene="studio" aria-pressed="true">スタジオ</button>
+      <h3 class="section-title">空間プレビュー</h3>
+      <div class="chip-grid" id="scene-group" role="group" aria-label="背景空間選択">
+        <button type="button" class="chip-btn" data-scene="studio" aria-pressed="true">虚無空間</button>
         <button type="button" class="chip-btn" data-scene="island" aria-pressed="false">島の浜辺</button>
         <button type="button" class="chip-btn" data-scene="room" aria-pressed="false">お家の中</button>
       </div>
@@ -653,7 +678,11 @@
     </section>
 
     <section class="panel-section">
-      <h3 class="section-title">質感・カメラ・テーマ</h3>
+      <h3 class="section-title">UI雰囲気・質感・カメラ</h3>
+      <div class="chip-grid cols-2" id="ui-style-group" role="group" aria-label="UI雰囲気切替">
+        <button type="button" class="chip-btn" data-uistyle="kyomu" aria-pressed="true">虚無UI</button>
+        <button type="button" class="chip-btn" data-uistyle="warm" aria-pressed="false">あったかUI</button>
+      </div>
       <div class="chip-grid" id="shading-group" role="group" aria-label="質感モード">
         <button type="button" class="chip-btn" data-shading="toon" aria-pressed="true">トゥーン</button>
         <button type="button" class="chip-btn" data-shading="pbr" aria-pressed="false">PBR標準</button>
@@ -687,29 +716,29 @@
   </aside>
 
   <nav class="bottom-dock" aria-label="キャラクター切替・表情・アニメーション操作">
-    <div class="hint-line" id="expr-caption">ドラッグで360°回転 · キャラをタップでもちっと弾む</div>
+    <div class="hint-line" id="expr-caption">……（なにも考えていない）</div>
 
     <div class="dock-row" id="char-bar" role="group" aria-label="キャラクター選択">
-      <button type="button" class="dock-btn" data-char="mochifuku" aria-pressed="true">🍓 もちふく</button>
-      <button type="button" class="dock-btn" data-char="mitaran" aria-pressed="false">🧈 みたらん</button>
-      <button type="button" class="dock-btn" data-char="yukimaru" aria-pressed="false">🍒 ゆきまる</button>
-      <button type="button" class="dock-btn" data-char="kororisu" aria-pressed="false">🌰 ころりす</button>
+      <button type="button" class="dock-btn" data-char="mochifuku" aria-pressed="true">もちふく</button>
+      <button type="button" class="dock-btn" data-char="mitaran" aria-pressed="false">みたらん</button>
+      <button type="button" class="dock-btn" data-char="yukimaru" aria-pressed="false">ゆきまる</button>
+      <button type="button" class="dock-btn" data-char="kororisu" aria-pressed="false">ころりす</button>
       <span class="dock-divider" aria-hidden="true"></span>
-      <button type="button" class="dock-btn" data-char="all" aria-pressed="false">✨ 全員集合</button>
+      <button type="button" class="dock-btn" data-char="all" aria-pressed="false">全員</button>
     </div>
 
     <div class="dock-row" id="action-bar" role="group" aria-label="表情と口パク・瞬き操作">
-      <button type="button" class="dock-btn" data-expr="normal" aria-pressed="true">通常</button>
+      <button type="button" class="dock-btn" data-expr="normal" aria-pressed="true">虚無</button>
       <button type="button" class="dock-btn" data-expr="happy" aria-pressed="false">喜び</button>
       <button type="button" class="dock-btn" data-expr="sleepy" aria-pressed="false">眠い</button>
       <button type="button" class="dock-btn" data-expr="pout" aria-pressed="false">すねる</button>
       <span class="dock-divider" aria-hidden="true"></span>
-      <button type="button" class="dock-btn action-btn" id="btn-talk" aria-pressed="true">口パクパク</button>
+      <button type="button" class="dock-btn action-btn" id="btn-talk" aria-pressed="true">ぱくぱく</button>
       <button type="button" class="dock-btn action-btn" id="btn-chomp" aria-pressed="false">もぐもぐ</button>
-      <button type="button" class="dock-btn action-btn" id="btn-mic" aria-pressed="false">マイク連動</button>
+      <button type="button" class="dock-btn action-btn" id="btn-mic" aria-pressed="false">マイク</button>
       <span class="dock-divider" aria-hidden="true"></span>
-      <button type="button" class="dock-btn" id="btn-blink-now">ぱちくり瞬き</button>
-      <button type="button" class="dock-btn" id="btn-squish-now">もちっとぷに</button>
+      <button type="button" class="dock-btn" id="btn-blink-now">まばたき</button>
+      <button type="button" class="dock-btn" id="btn-squish-now">ぷに</button>
     </div>
   </nav>
 
@@ -1023,8 +1052,17 @@
     // =========================================================================
     // State & Character Loading
     // =========================================================================
-    const SCENE_LABELS = { studio: 'スタジオ', island: '島の浜辺', room: 'お家の中' };
+    const SCENE_LABELS = { studio: '虚無', island: '島の浜辺', room: 'お家の中' };
     const SCENE_ORDER = ['studio', 'island', 'room'];
+
+    const KYOMU_MURMURS = {
+      normal: '……（なにも考えていない）',
+      happy: '……（すこし、うれしい）',
+      sleepy: '……ねむい……',
+      pout: '……（むすっ）',
+      talk: 'ぱく……ぱく……（無心）',
+      chomp: 'もぐ……もぐ……（虚無）',
+    };
 
     const state = {
       catalog: null,
@@ -1032,11 +1070,26 @@
       activeChar: params.get('char') || 'mochifuku',
       expression: params.get('expr') || 'normal',
       sceneMode: params.get('scene') || 'studio',
+      uiStyle: params.get('ui') === 'warm' ? 'warm' : 'kyomu',
       shadingMode: params.get('shading') || 'toon',
       talkMode: params.get('talk') === '0' ? 'off' : 'talk',
       autoBlink: params.get('autoblink') !== '0',
       cameraPreset: params.get('cam') || 'iso',
     };
+
+    function applyUiStyle(style) {
+      state.uiStyle = style === 'warm' ? 'warm' : 'kyomu';
+      if (state.uiStyle === 'warm') {
+        document.documentElement.setAttribute('data-ui', 'warm');
+      } else {
+        document.documentElement.removeAttribute('data-ui');
+      }
+      document.querySelectorAll('#ui-style-group [data-uistyle]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.uistyle === state.uiStyle));
+      });
+      updateSceneBackdrop();
+      updateInspectorUI();
+    }
 
     const toonGradient = createWarmToonGradient(THREE);
     const charactersRoot = new THREE.Group();
@@ -1062,14 +1115,18 @@
         hemiLight.color.setHex(0xfff2dc);
         hemiLight.groundColor.setHex(0xb38a62);
       } else {
-        scene.background = new THREE.Color(dark ? 0x1a1817 : 0xf8f3eb);
-        scene.fog = null;
-        keyLight.color.setHex(0xfff6e8);
-        keyLight.intensity = 1.48;
-        hemiLight.color.setHex(0xfff9f0);
-        hemiLight.groundColor.setHex(0xcabca8);
+        // Infinite hushed misty void (or warm studio when warm UI is active)
+        const bgHex = state.uiStyle === 'warm'
+          ? (dark ? 0x1a1817 : 0xf8f3eb)
+          : (dark ? 0x151516 : 0xf3f2ef);
+        scene.background = new THREE.Color(bgHex);
+        scene.fog = new THREE.Fog(bgHex, 4.8, 12.5);
+        keyLight.color.setHex(state.uiStyle === 'warm' ? 0xfff6e8 : 0xfffdfa);
+        keyLight.intensity = 1.42;
+        hemiLight.color.setHex(0xfbfbfa);
+        hemiLight.groundColor.setHex(0xd2d0ca);
       }
-      sceneLabelEl.textContent = SCENE_LABELS[state.sceneMode] || 'スタジオ';
+      sceneLabelEl.textContent = SCENE_LABELS[state.sceneMode] || '虚無';
       document.querySelectorAll('#scene-group [data-scene]').forEach((b) => {
         b.setAttribute('aria-pressed', String(b.dataset.scene === state.sceneMode));
       });
@@ -1108,6 +1165,7 @@
     }
 
     function updateInspectorUI() {
+      if (!state.catalog) return;
       const spec =
         state.activeChar === 'all'
           ? state.catalog.characters[0]
@@ -1115,7 +1173,12 @@
       if (!spec) return;
 
       const isAll = state.activeChar === 'all';
-      brandDot.style.background = isAll ? '#b94b45' : spec.accentColor;
+      brandDot.style.background =
+        state.uiStyle === 'kyomu'
+          ? 'var(--muted)'
+          : isAll
+            ? '#b94b45'
+            : spec.accentColor;
 
       document.getElementById('info-name').textContent = isAll ? '全員集合（オリジナル4体）' : spec.name;
       document.getElementById('info-category').textContent = isAll ? '和菓子2体 ＋ 森の小動物2体' : spec.categoryLabel;
@@ -1153,11 +1216,20 @@
       dl.download = `${spec.id}.glb`;
       document.getElementById('dl-current-label').textContent = `${spec.id}.glb をダウンロード`;
 
-      // Update bottom caption with active expression notes
-      const exprText = spec.expressions[state.expression] || '';
-      exprCaptionEl.textContent = isAll
-        ? `全員一括プレビュー中（表情: ${state.expression}）· キャラをタップでもちっと弾む`
-        : `${spec.shortName}｜${exprText}`;
+      // Update bottom caption (hushed kyomu murmurs in kyomu UI, detailed expression note in warm UI)
+      if (state.uiStyle === 'kyomu') {
+        const murmurKey =
+          state.expression === 'normal' && (state.talkMode === 'talk' || state.talkMode === 'chomp')
+            ? state.talkMode
+            : state.expression;
+        const murmur = KYOMU_MURMURS[murmurKey] || KYOMU_MURMURS.normal;
+        exprCaptionEl.textContent = isAll ? `4たい｜${murmur}` : `${spec.shortName}｜${murmur}`;
+      } else {
+        const exprText = spec.expressions[state.expression] || '';
+        exprCaptionEl.textContent = isAll
+          ? `全員一括プレビュー中（表情: ${state.expression}）· キャラをタップでもちっと弾む`
+          : `${spec.shortName}｜${exprText}`;
+      }
     }
 
     function applyActiveCharacterLayout(instantCam = false) {
@@ -1432,6 +1504,10 @@
       showToast('モーフ手動上書きを解除しました');
     });
 
+    document.querySelectorAll('#ui-style-group [data-uistyle]').forEach((btn) => {
+      btn.addEventListener('click', () => applyUiStyle(btn.dataset.uistyle));
+    });
+
     document.querySelectorAll('#shading-group [data-shading]').forEach((btn) => {
       btn.addEventListener('click', () => applyShadingToAll(btn.dataset.shading));
     });
@@ -1461,9 +1537,10 @@
     // =========================================================================
     async function init() {
       applyTheme(getStoredTheme());
+      applyUiStyle(state.uiStyle);
       updateSceneBackdrop();
 
-      const ASSET_VER = '3';
+      const ASSET_VER = '4';
       const resp = await fetch(`./catalog.json?v=${ASSET_VER}`);
       state.catalog = await resp.json();
 

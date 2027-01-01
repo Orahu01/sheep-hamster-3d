@@ -356,12 +356,12 @@ export class MochiCharacterController {
     if (this.overrides.squish !== null) {
       targetSquish = this.overrides.squish;
     } else {
-      const breathSpeed = this.expression === 'sleepy' ? 1.55 : this.expression === 'happy' ? 4.4 : 2.3;
-      const breathAmp = this.idleMotion ? (this.expression === 'happy' ? 0.15 : 0.09) : 0;
+      const breathSpeed = this.expression === 'sleepy' ? 1.25 : this.expression === 'happy' ? 3.8 : 1.75;
+      const breathAmp = this.idleMotion ? (this.expression === 'happy' ? 0.14 : 0.075) : 0;
       const breath = (Math.sin(this.time * breathSpeed) * 0.5 + 0.5) * breathAmp;
       const talkBounce =
         this.talkMode === 'talk' || this.talkMode === 'chomp'
-          ? this.weights.mouthOpen * 0.13
+          ? this.weights.mouthOpen * 0.09
           : 0;
       targetSquish = clamp(breath + talkBounce + this._squishPos, 0, 1);
     }
@@ -384,7 +384,7 @@ export class MochiCharacterController {
   }
 
   _updateSecondaryMotion(dt) {
-    const lookRate = 1 - Math.exp(-dt * 7);
+    const lookRate = 1 - Math.exp(-dt * 5.5);
     this._smoothLookX += (this._lookX - this._smoothLookX) * lookRate;
     this._smoothLookY += (this._lookY - this._smoothLookY) * lookRate;
 
@@ -398,24 +398,25 @@ export class MochiCharacterController {
       let rx = 0, ry = 0, rz = 0, py = 0;
       if (this.idleMotion) {
         if (this.expression === 'happy') {
-          py = Math.max(0, Math.sin(t * 5.2)) * 0.055;
-          rz = Math.sin(t * 5.2) * 0.06;
-          rx = -0.03;
+          py = Math.max(0, Math.sin(t * 4.6)) * 0.048;
+          rz = Math.sin(t * 4.6) * 0.052;
+          rx = -0.025;
         } else if (this.expression === 'sleepy') {
-          rx = 0.07 + Math.sin(t * 1.4) * 0.045;
-          rz = Math.sin(t * 0.9) * 0.075;
+          rx = 0.07 + Math.sin(t * 1.2) * 0.04;
+          rz = Math.sin(t * 0.8) * 0.065;
         } else if (this.expression === 'pout') {
-          ry = -0.22 + Math.sin(t * 2.0) * 0.03;
-          rz = 0.06;
-          rx = 0.04;
+          ry = -0.20 + Math.sin(t * 1.6) * 0.025;
+          rz = 0.055;
+          rx = 0.035;
         } else {
-          rz = Math.sin(t * 1.7) * 0.028;
-          ry = Math.sin(t * 0.95) * 0.035;
+          // Serene kyomu-kawaii stillness with barely-there gentle drift
+          rz = Math.sin(t * 1.15) * 0.018;
+          ry = Math.sin(t * 0.65) * 0.022;
         }
 
         if (this.talkMode === 'talk' || this.talkMode === 'chomp') {
-          rx -= this.weights.mouthOpen * 0.055;
-          rz += Math.sin(t * 6.4) * 0.03;
+          rx -= this.weights.mouthOpen * 0.032;
+          rz += Math.sin(t * 4.5) * 0.018;
         }
       }
 
