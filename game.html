@@ -186,26 +186,27 @@
     .stats-strip {
       pointer-events: auto;
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      padding: 7px 10px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 6px 8px;
       border-radius: 14px;
       background: var(--surface);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border: 1px solid var(--border);
       box-shadow: var(--shadow);
-      max-width: 440px;
+      max-width: 460px;
       width: 100%;
       margin: 0 auto;
     }
-    .stat-item { display: flex; flex-direction: column; gap: 3px; }
+    .stat-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .stat-label {
       display: flex;
       justify-content: space-between;
-      font-size: 10.5px;
+      font-size: 9.8px;
       font-weight: 700;
       color: var(--muted);
+      white-space: nowrap;
     }
     .stat-bar {
       height: 6px;
@@ -221,6 +222,16 @@
     .fill-hunger { background: linear-gradient(90deg, #ef9f36, #f6c453); }
     .fill-mood   { background: linear-gradient(90deg, #e25d76, #f48ca0); }
     .fill-energy { background: linear-gradient(90deg, #3f9660, #68c98b); }
+    .fill-clean  { background: linear-gradient(90deg, #4dbde6, #7fe3d0); }
+
+    body.photo-mode .hud-top,
+    body.photo-mode .dock-wrap,
+    body.photo-mode #tray,
+    body.photo-mode #pet-banner {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transition: opacity 180ms ease;
+    }
 
     /* Speech bubble above hamster */
     #speech {
@@ -530,6 +541,7 @@
         <span id="hud-coins">🪙 60</span>
       </div>
       <div style="display: flex; gap: 5px;">
+        <button type="button" id="btn-photo" class="hud-btn" aria-label="3D記念チェキ撮影">📷</button>
         <button type="button" id="btn-sfx" class="hud-btn" aria-label="効果音の切替">🔊</button>
         <button type="button" class="hud-btn" commandfor="diary-menu" command="toggle-popover" aria-controls="diary-menu">📖 にっき</button>
       </div>
@@ -546,6 +558,10 @@
       <div class="stat-item">
         <div class="stat-label"><span>⚡ げんき</span><span id="val-energy">85</span></div>
         <div class="stat-bar"><div id="bar-energy" class="stat-fill fill-energy" style="width: 85%;"></div></div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label"><span>🫧 きれい</span><span id="val-clean">82</span></div>
+        <div class="stat-bar"><div id="bar-clean" class="stat-fill fill-clean" style="width: 82%;"></div></div>
       </div>
     </div>
   </header>
@@ -595,9 +611,9 @@
   <!-- Bottom 5-Action Dock -->
   <nav class="dock-wrap" aria-label="お世話メニュー">
     <div class="dock" id="main-dock">
-      <button type="button" class="dock-btn" data-tab="pet">
-        <span class="dock-ico">✋</span>
-        <span class="dock-lbl">なでる</span>
+      <button type="button" class="dock-btn" data-tab="care">
+        <span class="dock-ico">🫧</span>
+        <span class="dock-lbl">おせわ</span>
       </button>
       <button type="button" class="dock-btn" data-tab="feed">
         <span class="dock-ico">🍰</span>
@@ -630,6 +646,10 @@
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { DECOR_THEMES, BED_STYLES, FURNITURE_ITEMS, createDecorSystem } from './js/decor.js';
+    import { OUTING_SPOTS, createOutingSystem, createAutonomyController } from './js/outing.js';
+    import { createBathSystem } from './js/bath.js';
+    import { createPhotoStudio } from './js/photo.js';
 
     // =========================================================================
     // 1. Cozy Persistent Game State (localStorage)
@@ -666,6 +686,7 @@
         hunger: 74,
         mood: 80,
         energy: 86,
+        cleanliness: 84,
         coins: 60,
         level: 1,
         exp: 0,
@@ -675,6 +696,13 @@
         ownedOutfits: ['default'],
         accessory: 'none',
         ownedAcc: ['none'],
+        roomTheme: 'cozy',
+        ownedThemes: ['cozy'],
+        bedStyle: 'classic',
+        ownedBeds: ['classic'],
+        ownedFurniture: [],
+        placedFurniture: [],
+        location: 'room',
         timePref: 'auto',
         sfx: true,
         lastSaved: Date.now(),
@@ -689,13 +717,22 @@
         const st = Object.assign(defaultState(), JSON.parse(raw));
         if (!Array.isArray(st.ownedOutfits) || st.ownedOutfits.length === 0) st.ownedOutfits = ['default'];
         if (!Array.isArray(st.ownedAcc) || st.ownedAcc.length === 0) st.ownedAcc = ['none'];
+        if (!Array.isArray(st.ownedThemes) || st.ownedThemes.length === 0) st.ownedThemes = ['cozy'];
+        if (!Array.isArray(st.ownedBeds) || st.ownedBeds.length === 0) st.ownedBeds = ['classic'];
+        if (!Array.isArray(st.ownedFurniture)) st.ownedFurniture = [];
+        if (!Array.isArray(st.placedFurniture)) st.placedFurniture = [];
         if (!st.outfit) st.outfit = 'default';
+        if (!st.roomTheme) st.roomTheme = 'cozy';
+        if (!st.bedStyle) st.bedStyle = 'classic';
+        if (!st.location) st.location = 'room';
+        if (typeof st.cleanliness !== 'number' || Number.isNaN(st.cleanliness)) st.cleanliness = 84;
         // Gentle offline elapsed decay (never punishes or kills!)
         const mins = Math.max(0, Math.min(720, (Date.now() - (st.lastSaved || Date.now())) / 60000));
         if (mins > 2) {
           st.hunger = Math.max(18, Math.round(st.hunger - mins * 0.14));
           st.mood   = Math.max(25, Math.round(st.mood - mins * 0.09));
           st.energy = Math.min(100, Math.round(st.energy + mins * 0.12));
+          st.cleanliness = Math.max(30, Math.round(st.cleanliness - mins * 0.06));
         }
         return st;
       } catch {
@@ -898,9 +935,16 @@
     }
 
     // Build Cozy Miniature Room
-    const roomRefs = { skyMat: null, lampShadeMat: null, wheelRim: null, starsGroup: null, cushion: null };
+    const roomRefs = {
+      roomGroup: null, skyMat: null, lampShadeMat: null, wheelRim: null, wheelGrp: null,
+      starsGroup: null, cushion: null, blanket: null,
+      wallMesh: null, wainscotMesh: null, rugMesh: null,
+      cushBaseMesh: null, cushRimMesh: null, pillowMesh: null,
+      quiltBodyMesh: null, quiltCuffMesh: null,
+    };
     function buildCozyRoom() {
       const room = new THREE.Group();
+      roomRefs.roomGroup = room;
 
       // Floor
       const floor = new THREE.Mesh(
@@ -918,6 +962,7 @@
       );
       rug.position.set(0, 0.0015, 0.005);
       rug.receiveShadow = true;
+      roomRefs.rugMesh = rug;
       room.add(rug);
 
       // Curved cozy back corner wall (so orbiting feels warm & enclosed!)
@@ -925,6 +970,7 @@
       const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.012), wallMat);
       backWall.position.set(0, 0.17, -0.145);
       backWall.receiveShadow = true;
+      roomRefs.wallMesh = backWall;
       room.add(backWall);
 
       // Pastel sage lower wainscoting & trim
@@ -934,6 +980,7 @@
       );
       wainscot.position.set(0, 0.0425, -0.142);
       wainscot.receiveShadow = true;
+      roomRefs.wainscotMesh = wainscot;
       room.add(wainscot);
 
       const trim = new THREE.Mesh(
@@ -1027,7 +1074,7 @@
       roomRefs.wheelGrp = wheelGrp;
       room.add(wheelGrp);
 
-      // 2. Cozy Plump Cushion Bed + Right-Side-Up Quilted Blanket (right side of room, zero idle clipping!)
+      // 2. Cozy Plump Cushion Bed + Zero-Clipping Quilted Blanket (right side of room!)
       const bedGrp = new THREE.Group();
       bedGrp.position.set(0.102, 0.0, -0.018);
       bedGrp.rotation.y = -0.35;
@@ -1041,13 +1088,13 @@
         new THREE.MeshStandardMaterial({ color: 0xf9e7c6, roughness: 0.94 })
       );
       cushRim.rotation.x = Math.PI / 2; cushRim.position.y = 0.019; cushRim.castShadow = true;
-      // Soft mini pillow tucked at the back of the cushion bed!
+      // Soft mini pillow tucked at the back of the cushion bed (supports sheep head cleanly above mattress!)
       const pillow = new THREE.Mesh(
         new THREE.SphereGeometry(0.025, 16, 12),
         new THREE.MeshStandardMaterial({ color: 0xfff9ee, roughness: 0.92 })
       );
-      pillow.scale.set(1.25, 0.45, 0.85);
-      pillow.position.set(0, 0.022, -0.028);
+      pillow.scale.set(1.25, 0.50, 0.88);
+      pillow.position.set(0, 0.026, -0.032);
       pillow.castShadow = true;
 
       // Procedural pastel sage quilted blanket texture
@@ -1062,32 +1109,37 @@
       const qTex = new THREE.CanvasTexture(qc);
       qTex.colorSpace = THREE.SRGBColorSpace; qTex.wrapS = qTex.wrapT = THREE.RepeatWrapping; qTex.repeat.set(2, 2);
 
-      // Cozy pastel quilt blanket that arches UPWARD over the lying-down hamster while sleeping!
+      // Cozy pastel quilt blanket positioned cleanly IN FRONT of the sheep hood (z >= -0.002)
+      // with lower arch resting right on top of the cushion rim (y ≈ 0.032) — zero clipping!
       const blanketGrp = new THREE.Group();
       const quiltMat = new THREE.MeshStandardMaterial({ map: qTex, roughness: 0.88, side: THREE.DoubleSide });
       const cuffMat = new THREE.MeshStandardMaterial({ color: 0xfdf9f0, roughness: 0.90 });
-      // Note: CylinderGeometry theta=0 is +Z; rotating X by -PI/2 maps +Z to +Y (UPWARD arch over tummy!)
       const quiltBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.044, 0.046, 0.068, 24, 1, false, -Math.PI * 0.46, Math.PI * 0.92),
+        new THREE.CylinderGeometry(0.042, 0.043, 0.054, 24, 1, false, -Math.PI * 0.44, Math.PI * 0.88),
         quiltMat
       );
       quiltBody.rotation.x = -Math.PI / 2;
-      quiltBody.scale.set(1.08, 1.0, 1.18);
-      quiltBody.position.set(0, 0.022, 0.019);
+      quiltBody.scale.set(1.04, 1.0, 1.08);
+      quiltBody.position.set(0, 0.023, 0.025);
       quiltBody.castShadow = true;
       quiltBody.receiveShadow = true;
-      // Folded fluffy cream top cuff arching right beneath the hamster's chin
+      // Folded fluffy cream top cuff cleanly across chest/neck (zero overlap with fluffy sheep hood!)
       const quiltCuff = new THREE.Mesh(
-        new THREE.TorusGeometry(0.045, 0.0078, 10, 24, Math.PI * 0.92),
+        new THREE.TorusGeometry(0.043, 0.0068, 10, 24, Math.PI * 0.88),
         cuffMat
       );
-      quiltCuff.rotation.z = Math.PI * 0.04;
-      quiltCuff.scale.set(1.08, 1.18, 1.0);
-      quiltCuff.position.set(0, 0.022, -0.015);
+      quiltCuff.rotation.z = Math.PI * 0.06;
+      quiltCuff.scale.set(1.04, 1.08, 1.0);
+      quiltCuff.position.set(0, 0.023, -0.002);
       quiltCuff.castShadow = true;
       blanketGrp.add(quiltBody, quiltCuff);
       blanketGrp.visible = false;
       roomRefs.blanket = blanketGrp;
+      roomRefs.cushBaseMesh = cushBase;
+      roomRefs.cushRimMesh = cushRim;
+      roomRefs.pillowMesh = pillow;
+      roomRefs.quiltBodyMesh = quiltBody;
+      roomRefs.quiltCuffMesh = quiltCuff;
 
       bedGrp.add(cushBase, cushRim, pillow, blanketGrp);
       roomRefs.cushion = bedGrp;
@@ -1133,6 +1185,15 @@
     }
     buildCozyRoom();
 
+    // Initialize modular 3D subsystems (Room Decor, Outings, Bubble Bath & Brush)
+    const decorSys = createDecorSystem(roomRefs.roomGroup, roomRefs);
+    const outingSys = createOutingSystem(scene, roomRefs.roomGroup);
+    const bathSys = createBathSystem(scene);
+    decorSys.applyTheme(state.roomTheme);
+    decorSys.applyBedStyle(state.bedStyle);
+    decorSys.applyFurniture(state.placedFurniture);
+    outingSys.setLocation(state.location);
+
     function resolveTimeSlot() {
       if (state.timePref !== 'auto') return state.timePref;
       const h = new Date().getHours();
@@ -1151,14 +1212,15 @@
         night:   { bg: 0x1c2135, sky: 0x1a2244, key: 0x99b3e8, keyI: 0.52, hemiS: 0x6273a3, hemiI: 0.52, lamp: 0.72, em: 1.25, dark: true  },
       };
       const p = palettes[slot] || palettes.day;
-      scene.background = new THREE.Color(p.bg);
+      const ov = !forceSleepDim ? outingSys.getAtmosphereOverrides(state.location, slot) : null;
+      scene.background = new THREE.Color(ov ? ov.bgHex : p.bg);
       roomRefs.skyMat.color.setHex(p.sky);
       roomRefs.starsGroup.visible = slot === 'night';
-      keyLight.color.setHex(p.key);
-      keyLight.intensity = p.keyI;
+      keyLight.color.setHex(ov ? ov.keyColorHex : p.key);
+      keyLight.intensity = ov ? ov.keyIntensity : p.keyI;
       hemi.color.setHex(p.hemiS);
       hemi.intensity = p.hemiI;
-      lampLight.intensity = p.lamp;
+      lampLight.intensity = state.location === 'room' ? p.lamp : 0.0;
       roomRefs.lampShadeMat.emissiveIntensity = p.em;
       document.body.classList.toggle('night-ui', p.dark);
     }
@@ -1820,14 +1882,16 @@
     }
 
     // =========================================================================
-    // 6. Activity State Machine (Idle / Eat / Pet / Wheel / Talk / Sleep / MiniGame)
+    // 6. Activity State Machine, Autonomy, Outings & Photo Studio
     // =========================================================================
-    let activity = 'idle'; // 'idle' | 'eat' | 'wheel' | 'talk' | 'mic' | 'sleep' | 'minigame'
+    let activity = 'idle'; // 'idle' | 'eat' | 'wheel' | 'talk' | 'mic' | 'sleep' | 'minigame' | 'bath' | 'brush' | 'photo'
     let activityUntil = 0;
     let activeTreat = TREATS[0];
+    let careMode = 'none'; // 'none' | 'pet' | 'bath' | 'brush'
     let petMode = false;
-    let petRubEnergy = 0; // decays gently; > 0 means currently being petted!
+    let petRubEnergy = 0; // decays gently; > 0 means currently being petted/bathed/brushed!
     let petWipeProgress = 0;
+    let bathCelebrated = false;
     let smoothOpen = 0.22;
     let smoothPuff = 0.0;
     let nextBlinkAt = performance.now() + 2600;
@@ -1835,6 +1899,87 @@
     let lastCrumbAt = 0;
     let lastZzzAt = 0;
     let wheelSpeed = 0;
+
+    const autonomy = createAutonomyController({
+      onSay: (msg) => {
+        if (activity === 'idle' && careMode === 'none' && !photoStudio.isOpen() && !speechEl.classList.contains('show')) {
+          say(msg, 2400);
+        }
+      },
+      onFX: (em, x, y) => {
+        if (activity === 'idle' && !photoStudio.isOpen()) spawnFX(em, x, y);
+      },
+      onAutoWheel: () => {
+        if (activity === 'idle' && careMode === 'none' && state.location === 'room' && state.energy > 42 && !photoStudio.isOpen()) {
+          startWheelPlay(true);
+        }
+      },
+      onStepSound: () => {
+        if (activity === 'idle' && !photoStudio.isOpen()) playTone(260 + Math.random() * 65, 0.022, 'triangle', 0.014);
+      },
+    });
+
+    let prevActivityBeforePhoto = 'idle';
+    const photoStudio = createPhotoStudio({
+      renderer,
+      scene,
+      camera,
+      controls,
+      getState: () => state,
+      onOpen: () => {
+        closeTray();
+        setCareMode('none');
+        if (activity === 'mic') stopMic();
+        prevActivityBeforePhoto = activity === 'sleep' ? 'sleep' : 'idle';
+        activity = 'photo';
+        activityUntil = Infinity;
+        document.body.classList.add('photo-mode');
+        focusCamera('center');
+        say('📷 好きな角度にくるくる回してパシャッ！', 2400);
+      },
+      onClose: () => {
+        document.body.classList.remove('photo-mode');
+        activity = 'idle';
+        applyRoomAtmosphere(false);
+        document.querySelector('[data-tab="sleep"]')?.classList.remove('active');
+        autonomy.resetToCenter(rig.basePos);
+        focusCamera('center');
+      },
+      onPoseSelect: (poseId) => {
+        if ((poseId === 'wheel' || poseId === 'sleepy') && state.location !== 'room') {
+          state.location = 'room';
+          outingSys.setLocation('room');
+        }
+        applyRoomAtmosphere(poseId === 'sleepy');
+        if (poseId === 'wheel') focusCamera('wheel');
+        else if (poseId === 'sleepy') focusCamera('bed');
+        else focusCamera('center');
+      },
+      playShutterSfx: () => {
+        playTone(1320, 0.035, 'square', 0.055);
+        playTone(880, 0.055, 'triangle', 0.06, 0.04);
+      },
+      say,
+      addDiary,
+    });
+
+    function goToLocation(locId) {
+      const spot = OUTING_SPOTS.find((s) => s.id === locId);
+      if (!spot) return;
+      if (activity === 'sleep') wakeUp();
+      setCareMode('none');
+      state.location = locId;
+      outingSys.setLocation(locId);
+      applyRoomAtmosphere(false);
+      autonomy.resetToCenter(rig.basePos);
+      focusCamera('center');
+      say(`${spot.emoji} ${spot.name}にやってきたよ！`, 2600);
+      addDiary(`${spot.emoji} ${spot.name}へお出かけした！`);
+      playChime([523, 659, 784], 0.06);
+      spawnBurstFX(spot.emoji, 4);
+      saveState();
+      closeTray();
+    }
 
     // Optional mic lip-sync
     let micCtx = null, micAnalyser = null, micData = null, micStream = null;
@@ -1867,8 +2012,9 @@
 
     function startFeeding(treat) {
       if (activity === 'sleep') wakeUp();
+      setCareMode('none');
       if (treat.cost > 0 && state.coins < treat.cost) {
-        say(`🪙 コインがたりないよ！（ミニゲームやなでなでで貯めよう）`);
+        say(`🪙 コインがたりないよ！（ミニゲームやおせわで貯めよう）`);
         playTone(220, 0.14, 'sine', 0.06);
         return;
       }
@@ -1877,11 +2023,15 @@
       setDisplayedTreat(treat.id);
       activity = 'eat';
       activityUntil = performance.now() + 5400;
+      autonomy.resetToCenter(rig.basePos);
       focusCamera('center');
 
       state.hunger = Math.min(100, state.hunger + treat.hunger);
       state.mood = Math.min(100, state.mood + treat.mood);
-      if (treat.cream) state.hasCream = true;
+      if (treat.cream) {
+        state.hasCream = true;
+        state.cleanliness = Math.max(10, state.cleanliness - 6);
+      }
 
       const styleLabel = state.eatStyle === 'hamster' ? 'ハムスター食い' : 'フォーク食べ';
       say(state.eatStyle === 'hamster' ? `${treat.emoji} ハムハムハム…おいし〜！！` : `${treat.emoji} フォークであ〜ん！もぐもぐ…`, 3200);
@@ -1891,29 +2041,42 @@
       closeTray();
     }
 
-    function startWheelPlay() {
+    function startWheelPlay(isAuto = false) {
       if (activity === 'sleep') wakeUp();
+      setCareMode('none');
       if (state.energy < 15) {
-        say('💤 ねむくて走れないかも…すこしお昼寝させて〜');
+        if (!isAuto) say('💤 ねむくて走れないかも…すこしお昼寝させて〜');
         return;
       }
+      if (state.location !== 'room') {
+        state.location = 'room';
+        outingSys.setLocation('room');
+        applyRoomAtmosphere(false);
+      }
       activity = 'wheel';
-      activityUntil = performance.now() + 5600;
+      activityUntil = performance.now() + (isAuto ? 4600 : 5600);
       focusCamera('wheel');
-      state.energy = Math.max(0, state.energy - 14);
-      state.mood = Math.min(100, state.mood + 22);
-      state.hunger = Math.max(5, state.hunger - 6);
-      say('🎡 カラカラカラ〜！全力ダッシュ！！', 3200);
-      addDiary('🎡 まわし車に入って全力で走った！');
-      playChime([440, 554, 659, 880], 0.06);
-      spawnBurstFX('🎵', 5);
-      gainBond(14, 12);
+      state.energy = Math.max(0, state.energy - (isAuto ? 6 : 14));
+      state.mood = Math.min(100, state.mood + (isAuto ? 10 : 22));
+      state.hunger = Math.max(5, state.hunger - (isAuto ? 3 : 6));
+      state.cleanliness = Math.max(10, state.cleanliness - (isAuto ? 3 : 7));
+      say(isAuto ? '🎡 わーい！勝手にまわし車ダッシュ♪' : '🎡 カラカラカラ〜！全力ダッシュ！！', 3000);
+      if (!isAuto) {
+        addDiary('🎡 まわし車に入って全力で走った！');
+        playChime([440, 554, 659, 880], 0.06);
+        spawnBurstFX('🎵', 5);
+        gainBond(14, 12);
+      } else {
+        spawnBurstFX('🎵', 3);
+        updateHUD(); saveState();
+      }
       closeTray();
     }
 
     function wakeUp() {
       activity = 'idle';
       applyRoomAtmosphere(false);
+      autonomy.resetToCenter(rig.basePos);
       focusCamera('center');
       document.querySelector('[data-tab="sleep"]')?.classList.remove('active');
       say('☀️ ふわぁ〜よく寝たよ！');
@@ -1930,7 +2093,9 @@
     function startMiniGame() {
       if (activity === 'sleep') wakeUp();
       closeTray();
-      setPetMode(false);
+      setCareMode('none');
+      autonomy.resetToCenter(rig.basePos);
+      focusCamera('center');
       mgActive = true;
       mgScore = 0;
       mgEndAt = performance.now() + 12000;
@@ -2000,29 +2165,56 @@
     }
 
     // =========================================================================
-    // 7. Interactive Direct Petting & Cream Wiping on the 3D Hamster!
+    // 7. Interactive Care: Direct Petting, Bubble Bath & Fluffy Brushing!
     // =========================================================================
     const petBanner = document.getElementById('pet-banner');
     const petBannerText = document.getElementById('pet-banner-text');
     const raycaster = new THREE.Raycaster();
     let isRubbing = false, lastRubPt = null, petRewardAccum = 0;
 
-    function setPetMode(on) {
-      petMode = on;
-      controls.enabled = !on;
-      petBanner.classList.toggle('show', on);
-      document.querySelector('[data-tab="pet"]')?.classList.toggle('active', on);
-      if (on) {
+    function setCareMode(mode) {
+      const active = mode !== 'none';
+      careMode = mode;
+      petMode = active;
+      controls.enabled = !active;
+      petBanner.classList.toggle('show', active);
+      document.querySelector('[data-tab="care"]')?.classList.toggle('active', active);
+
+      if (mode === 'bath' || mode === 'brush') {
         closeTray();
         if (activity === 'sleep') wakeUp();
+        bathCelebrated = false;
+        autonomy.resetToCenter(rig.basePos);
+        focusCamera('center');
+        activity = mode;
+        activityUntil = Infinity;
+        bathSys.setMode(mode);
+        if (mode === 'bath') {
+          petBannerText.textContent = '🛁 体をやさしくこすってあわあわにしよう！';
+          say('🛁 ひのきのおふろ、あったか〜い！アヒルさんも一緒♪', 2800);
+          playChime([494, 587, 740], 0.07);
+        } else {
+          petBannerText.textContent = '🪥 ほっぺやあたまをふわふわブラッシング！';
+          say('🪥 ブラッシングきもちいい〜！ふわふわにしてね♪', 2800);
+          playChime([523, 659, 784], 0.07);
+        }
+      } else if (mode === 'pet') {
+        closeTray();
+        if (activity === 'sleep') wakeUp();
+        bathSys.setMode('none');
+        if (activity === 'bath' || activity === 'brush') activity = 'idle';
         petBannerText.textContent = state.hasCream
           ? '✋ ほっぺをなでてクリームをふいてあげよう！'
           : '✋ あたまやほっぺをやさしくなでてね！';
         say(state.hasCream ? 'ほっぺにクリームついてるかも…ふきふきして〜！' : 'なでてなでて〜！', 2400);
+      } else {
+        bathSys.setMode('none');
+        if (activity === 'bath' || activity === 'brush') activity = 'idle';
       }
     }
+    function setPetMode(on) { setCareMode(on ? 'pet' : 'none'); }
 
-    document.getElementById('pet-done').addEventListener('click', () => setPetMode(false));
+    document.getElementById('pet-done').addEventListener('click', () => setCareMode('none'));
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
       ensureAudio();
@@ -2047,13 +2239,49 @@
 
       petRubEnergy = Math.min(1.0, petRubEnergy + 0.16);
       petRewardAccum += dist;
+      const xPct = (e.clientX / window.innerWidth) * 100;
+      const yPct = (e.clientY / window.innerHeight) * 100;
 
-      // Wiping cream off cheeks!
+      if (careMode === 'bath' || careMode === 'brush') {
+        const res = bathSys.onRub(dist, xPct, yPct, ndc.x, ndc.y);
+        const gain = (res && res.progressDelta) ? res.progressDelta : dist * 0.08;
+        state.cleanliness = Math.min(100, state.cleanliness + gain * (careMode === 'bath' ? 0.55 : 0.35));
+
+        if (careMode === 'bath' && state.hasCream && state.cleanliness > 70) {
+          state.hasCream = false;
+          say('🫧 ほっぺのクリームもあわあわで落ちたよ〜！', 2400);
+        }
+
+        if (petRewardAccum > 85) {
+          petRewardAccum = 0;
+          state.mood = Math.min(100, state.mood + (careMode === 'brush' ? 6 : 4));
+          playTone(careMode === 'bath' ? (540 + Math.random() * 260) : (720 + Math.random() * 220), 0.06, 'sine', 0.045);
+          spawnFX(careMode === 'bath' ? '🫧' : '✨', xPct, yPct);
+          gainBond(4, 3);
+        }
+
+        if (state.cleanliness >= 99.5 && !bathCelebrated) {
+          bathCelebrated = true;
+          state.cleanliness = 100;
+          state.hasCream = false;
+          bathSys.triggerSparkleCelebration();
+          petBannerText.textContent = '✨ ぴかぴかふわふわになったよ！';
+          say(careMode === 'bath' ? '✨ ぴかぴか〜！いいにおいになったよ！🪙+12' : '✨ ふわふわツヤツヤ！ありがとう〜！🪙+10', 3200);
+          addDiary(careMode === 'bath' ? '🛁 あわあわお風呂でピカピカになった！' : '🪥 ブラッシングでふわふわツヤツヤに！');
+          playChime([587, 740, 880, 1174], 0.06);
+          spawnBurstFX('✨', 7);
+          gainBond(14, careMode === 'bath' ? 12 : 10);
+        }
+        return;
+      }
+
+      // Standard Petting & Wiping cream off cheeks!
       if (state.hasCream) {
         petWipeProgress += dist;
         if (petWipeProgress > 140) {
           state.hasCream = false;
           petWipeProgress = 0;
+          state.cleanliness = Math.min(100, state.cleanliness + 14);
           petBannerText.textContent = '✨ きれいになった！もっとなでなでしてね';
           say('✨ ほっぺのクリームきれいになった〜！ありがとう！', 3000);
           addDiary('✨ ほっぺのクリームをふきふきしてもらった！');
@@ -2067,7 +2295,7 @@
         petRewardAccum = 0;
         state.mood = Math.min(100, state.mood + 5);
         playTone(680 + Math.random() * 180, 0.08, 'sine', 0.05);
-        spawnFX('💖', (e.clientX / window.innerWidth) * 100, (e.clientY / window.innerHeight) * 100);
+        spawnFX('💖', xPct, yPct);
         gainBond(4, 2);
       }
     });
@@ -2086,9 +2314,11 @@
       document.getElementById('val-hunger').textContent = Math.round(state.hunger);
       document.getElementById('val-mood').textContent = Math.round(state.mood);
       document.getElementById('val-energy').textContent = Math.round(state.energy);
+      document.getElementById('val-clean').textContent = Math.round(state.cleanliness);
       document.getElementById('bar-hunger').style.width = `${state.hunger}%`;
       document.getElementById('bar-mood').style.width = `${state.mood}%`;
       document.getElementById('bar-energy').style.width = `${state.energy}%`;
+      document.getElementById('bar-clean').style.width = `${state.cleanliness}%`;
       document.getElementById('exp-readout').textContent = `${state.exp}/${expNeeded(state.level)}`;
       document.getElementById('btn-sfx').textContent = state.sfx ? '🔊' : '🔇';
     }
@@ -2105,19 +2335,49 @@
       openTab = null;
       trayEl.classList.remove('open');
       document.querySelectorAll('#main-dock .dock-btn').forEach((b) => {
-        if (b.dataset.tab !== 'pet' && b.dataset.tab !== 'sleep') b.classList.remove('active');
+        if (b.dataset.tab !== 'sleep' && !(b.dataset.tab === 'care' && careMode !== 'none')) {
+          b.classList.remove('active');
+        }
       });
     }
 
     function openTrayFor(tab) {
       if (openTab === tab) { closeTray(); return; }
-      setPetMode(false);
+      if (tab !== 'care') setCareMode('none');
       openTab = tab;
       document.querySelectorAll('#main-dock .dock-btn').forEach((b) => {
         if (b.dataset.tab !== 'sleep') b.classList.toggle('active', b.dataset.tab === tab);
       });
 
-      if (tab === 'feed') {
+      if (tab === 'care') {
+        trayEl.innerHTML = `
+          <div class="tray-head">
+            <span class="tray-title">🫧 おせわをえらんでね（きれい度 ${Math.round(state.cleanliness)}）</span>
+            <button type="button" class="tray-close" id="tray-close">閉じる</button>
+          </div>
+          <div class="tray-grid">
+            <button type="button" class="tray-card ${careMode === 'pet' ? 'selected' : ''}" id="care-pet">
+              <span class="tray-emoji">✋</span>
+              <div><div class="tray-name">なでなで</div><div class="tray-sub">${state.hasCream ? 'ほっぺのクリーム拭く！' : 'ごきげんアップ💖'}</div></div>
+            </button>
+            <button type="button" class="tray-card ${careMode === 'bath' ? 'selected' : ''}" id="care-bath">
+              <span class="tray-emoji">🛁</span>
+              <div><div class="tray-name">あわあわおふろ</div><div class="tray-sub">ひのき風呂でピカピカ✨</div></div>
+            </button>
+            <button type="button" class="tray-card ${careMode === 'brush' ? 'selected' : ''}" id="care-brush">
+              <span class="tray-emoji">🪥</span>
+              <div><div class="tray-name">ブラッシング</div><div class="tray-sub">ふわふわ毛並みケア✨</div></div>
+            </button>
+            <button type="button" class="tray-card" id="care-photo">
+              <span class="tray-emoji">📷</span>
+              <div><div class="tray-name">記念チェキ撮影</div><div class="tray-sub">ポーズ＆スマホ保存！</div></div>
+            </button>
+          </div>`;
+        document.getElementById('care-pet').addEventListener('click', () => setCareMode('pet'));
+        document.getElementById('care-bath').addEventListener('click', () => setCareMode('bath'));
+        document.getElementById('care-brush').addEventListener('click', () => setCareMode('brush'));
+        document.getElementById('care-photo').addEventListener('click', () => { closeTray(); photoStudio.open(); });
+      } else if (tab === 'feed') {
         trayEl.innerHTML = `
           <div class="tray-head">
             <span class="tray-title">🍰 おやつをえらんでね</span>
@@ -2145,76 +2405,182 @@
           if (tr) startFeeding(tr);
         }));
       } else if (tab === 'play') {
+        const playSub = state._playSub || 'games';
         trayEl.innerHTML = `
           <div class="tray-head">
-            <span class="tray-title">🎾 なにして遊ぶ？</span>
-            <button type="button" class="tray-close" id="tray-close">閉じる</button>
-          </div>
-          <div class="tray-grid">
-            <button type="button" class="tray-card" id="act-catch">
-              <span class="tray-emoji">🍓</span>
-              <div><div class="tray-name">おやつキャッチ</div><div class="tray-sub">12秒ミニゲーム・🪙稼げる!</div></div>
-            </button>
-            <button type="button" class="tray-card" id="act-wheel">
-              <span class="tray-emoji">🎡</span>
-              <div><div class="tray-name">まわし車ラン</div><div class="tray-sub">カラカラ走る・🪙+12</div></div>
-            </button>
-            <button type="button" class="tray-card" id="act-talk">
-              <span class="tray-emoji">💬</span>
-              <div><div class="tray-name">おしゃべり</div><div class="tray-sub">ごきげんに口パク！</div></div>
-            </button>
-            <button type="button" class="tray-card" id="act-mic">
-              <span class="tray-emoji">🎤</span>
-              <div><div class="tray-name">声まね口パク</div><div class="tray-sub">マイクで連動！</div></div>
-            </button>
-          </div>`;
-        document.getElementById('act-catch').addEventListener('click', startMiniGame);
-        document.getElementById('act-wheel').addEventListener('click', startWheelPlay);
-        document.getElementById('act-talk').addEventListener('click', () => {
-          if (activity === 'sleep') wakeUp();
-          activity = 'talk'; activityUntil = performance.now() + 5500;
-          state.mood = Math.min(100, state.mood + 10);
-          say('🎵 きょうもいっしょでうれしいな〜！', 3000);
-          playChime([523, 587, 659], 0.07);
-          gainBond(6, 3);
-          closeTray();
-        });
-        document.getElementById('act-mic').addEventListener('click', () => { closeTray(); startMicActivity(); });
-      } else if (tab === 'dress') {
-        const subTab = state._dressSub || 'outfit';
-        const items = subTab === 'outfit' ? OUTFITS : ACCESSORIES;
-        const ownedList = subTab === 'outfit' ? state.ownedOutfits : state.ownedAcc;
-        const equippedId = subTab === 'outfit' ? state.outfit : state.accessory;
-        trayEl.innerHTML = `
-          <div class="tray-head">
-            <span class="tray-title">🎀 おしゃれ・きせかえ（所持 🪙${state.coins}）</span>
+            <span class="tray-title">${playSub === 'outing' ? '🗺️ お出かけ先をえらんでね' : '🎾 なにして遊ぶ？'}</span>
             <button type="button" class="tray-close" id="tray-close">閉じる</button>
           </div>
           <div class="eat-style-row">
-            <button type="button" class="seg-btn ${subTab === 'outfit' ? 'active' : ''}" data-dsub="outfit">👗 おようふく</button>
-            <button type="button" class="seg-btn ${subTab === 'acc' ? 'active' : ''}" data-dsub="acc">👑 あたま飾り</button>
+            <button type="button" class="seg-btn ${playSub === 'games' ? 'active' : ''}" data-psub="games">🎮 あそぶ</button>
+            <button type="button" class="seg-btn ${playSub === 'outing' ? 'active' : ''}" data-psub="outing">🗺️ おでかけ</button>
           </div>
-          <div class="tray-grid" style="max-height: 196px; overflow-y: auto;">
-            ${items.map((it) => {
-              const owned = ownedList.includes(it.id);
-              const eq = equippedId === it.id;
-              return `
-                <button type="button" class="tray-card ${eq ? 'selected' : ''}" data-item="${it.id}">
-                  <span class="tray-emoji">${it.emoji}</span>
+          ${playSub === 'games' ? `
+            <div class="tray-grid">
+              <button type="button" class="tray-card" id="act-catch">
+                <span class="tray-emoji">🍓</span>
+                <div><div class="tray-name">おやつキャッチ</div><div class="tray-sub">12秒ミニゲーム・🪙稼げる!</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-wheel">
+                <span class="tray-emoji">🎡</span>
+                <div><div class="tray-name">まわし車ラン</div><div class="tray-sub">カラカラ走る・🪙+12</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-walk">
+                <span class="tray-emoji">🐾</span>
+                <div><div class="tray-name">トコトコ散歩</div><div class="tray-sub">気ままに歩き回るよ！</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-talk">
+                <span class="tray-emoji">💬</span>
+                <div><div class="tray-name">おしゃべり</div><div class="tray-sub">ごきげんに口パク！</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-mic">
+                <span class="tray-emoji">🎤</span>
+                <div><div class="tray-name">声まね口パク</div><div class="tray-sub">マイクで連動！</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-photo">
+                <span class="tray-emoji">📷</span>
+                <div><div class="tray-name">記念チェキ</div><div class="tray-sub">かわいく撮影＆保存</div></div>
+              </button>
+            </div>` : `
+            <div class="tray-grid">
+              ${OUTING_SPOTS.map((sp) => `
+                <button type="button" class="tray-card ${state.location === sp.id ? 'selected' : ''}" data-loc="${sp.id}">
+                  <span class="tray-emoji">${sp.emoji}</span>
                   <div>
-                    <div class="tray-name">${it.name}</div>
-                    <div class="tray-sub">${eq ? 'きせかえ中' : (owned ? 'タップで着る' : `🪙 ${it.cost} でゲット`)}</div>
+                    <div class="tray-name">${sp.name}</div>
+                    <div class="tray-sub">${state.location === sp.id ? 'いまここ！' : sp.desc}</div>
+                  </div>
+                </button>
+              `).join('')}
+            </div>`}`;
+        trayEl.querySelectorAll('[data-psub]').forEach((b) => b.addEventListener('click', () => {
+          state._playSub = b.dataset.psub;
+          openTab = null; openTrayFor('play');
+        }));
+        if (playSub === 'games') {
+          document.getElementById('act-catch')?.addEventListener('click', startMiniGame);
+          document.getElementById('act-wheel')?.addEventListener('click', () => startWheelPlay(false));
+          document.getElementById('act-walk')?.addEventListener('click', () => {
+            if (activity === 'sleep') wakeUp();
+            setCareMode('none');
+            activity = 'idle';
+            autonomy.forceWalkNow(state.location);
+            focusCamera('center');
+            say('🐾 とことこ…おさんぽ探検中！', 2400);
+            playChime([523, 659], 0.06);
+            closeTray();
+          });
+          document.getElementById('act-talk')?.addEventListener('click', () => {
+            if (activity === 'sleep') wakeUp();
+            activity = 'talk'; activityUntil = performance.now() + 5500;
+            state.mood = Math.min(100, state.mood + 10);
+            say('🎵 きょうもいっしょでうれしいな〜！', 3000);
+            playChime([523, 587, 659], 0.07);
+            gainBond(6, 3);
+            closeTray();
+          });
+          document.getElementById('act-mic')?.addEventListener('click', () => { closeTray(); startMicActivity(); });
+          document.getElementById('act-photo')?.addEventListener('click', () => { closeTray(); photoStudio.open(); });
+        } else {
+          trayEl.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => {
+            goToLocation(b.dataset.loc);
+          }));
+        }
+      } else if (tab === 'dress') {
+        const subTab = state._dressSub || 'outfit';
+        const isRoomTab = subTab === 'room';
+        const isFurnTab = subTab === 'furn';
+        let bodyHtml = '';
+        if (subTab === 'outfit' || subTab === 'acc') {
+          const items = subTab === 'outfit' ? OUTFITS : ACCESSORIES;
+          const ownedList = subTab === 'outfit' ? state.ownedOutfits : state.ownedAcc;
+          const equippedId = subTab === 'outfit' ? state.outfit : state.accessory;
+          bodyHtml = items.map((it) => {
+            const owned = ownedList.includes(it.id);
+            const eq = equippedId === it.id;
+            return `
+              <button type="button" class="tray-card ${eq ? 'selected' : ''}" data-item="${it.id}">
+                <span class="tray-emoji">${it.emoji}</span>
+                <div>
+                  <div class="tray-name">${it.name}</div>
+                  <div class="tray-sub">${eq ? 'きせかえ中' : (owned ? 'タップで着る' : `🪙 ${it.cost} でゲット`)}</div>
+                </div>
+              </button>`;
+          }).join('');
+        } else if (isRoomTab) {
+          bodyHtml = [
+            ...DECOR_THEMES.map((th) => {
+              const owned = state.ownedThemes.includes(th.id);
+              const eq = state.roomTheme === th.id;
+              return `
+                <button type="button" class="tray-card ${eq ? 'selected' : ''}" data-theme="${th.id}">
+                  <span class="tray-emoji">${th.emoji}</span>
+                  <div>
+                    <div class="tray-name">${th.name}</div>
+                    <div class="tray-sub">${eq ? 'もようがえ中' : (owned ? 'タップで変更' : `🪙 ${th.cost} でゲット`)}</div>
                   </div>
                 </button>`;
-            }).join('')}
+            }),
+            ...BED_STYLES.map((bd) => {
+              const owned = state.ownedBeds.includes(bd.id);
+              const eq = state.bedStyle === bd.id;
+              return `
+                <button type="button" class="tray-card ${eq ? 'selected' : ''}" data-bed="${bd.id}">
+                  <span class="tray-emoji">${bd.emoji}</span>
+                  <div>
+                    <div class="tray-name">${bd.name}</div>
+                    <div class="tray-sub">${eq ? '使用中ベッド' : (owned ? 'タップで変更' : `🪙 ${bd.cost} でゲット`)}</div>
+                  </div>
+                </button>`;
+            }),
+          ].join('');
+        } else if (isFurnTab) {
+          bodyHtml = FURNITURE_ITEMS.map((fu) => {
+            const owned = state.ownedFurniture.includes(fu.id);
+            const placed = state.placedFurniture.includes(fu.id);
+            return `
+              <button type="button" class="tray-card ${placed ? 'selected' : ''}" data-furn="${fu.id}">
+                <span class="tray-emoji">${fu.emoji}</span>
+                <div>
+                  <div class="tray-name">${fu.name}</div>
+                  <div class="tray-sub">${placed ? '配置中（タップで片づけ）' : (owned ? 'タップで置く' : `🪙 ${fu.cost} でゲット`)}</div>
+                </div>
+              </button>`;
+          }).join('');
+        }
+
+        trayEl.innerHTML = `
+          <div class="tray-head">
+            <span class="tray-title">🎀 おしゃれ＆模様替え（🪙${state.coins}）</span>
+            <button type="button" class="tray-close" id="tray-close">閉じる</button>
+          </div>
+          <div class="eat-style-row" style="grid-template-columns: repeat(4, 1fr);">
+            <button type="button" class="seg-btn ${subTab === 'outfit' ? 'active' : ''}" data-dsub="outfit" style="font-size:11px;padding:6px 2px;">👗 ふく</button>
+            <button type="button" class="seg-btn ${subTab === 'acc' ? 'active' : ''}" data-dsub="acc" style="font-size:11px;padding:6px 2px;">👑 あたま</button>
+            <button type="button" class="seg-btn ${subTab === 'room' ? 'active' : ''}" data-dsub="room" style="font-size:11px;padding:6px 2px;">🏠 おへや</button>
+            <button type="button" class="seg-btn ${subTab === 'furn' ? 'active' : ''}" data-dsub="furn" style="font-size:11px;padding:6px 2px;">🪑 かぐ</button>
+          </div>
+          <div class="tray-grid" style="max-height: 204px; overflow-y: auto;">
+            ${bodyHtml}
           </div>`;
+
         trayEl.querySelectorAll('[data-dsub]').forEach((b) => b.addEventListener('click', () => {
           state._dressSub = b.dataset.dsub;
           openTab = null; openTrayFor('dress');
         }));
+
+        const ensureHomeRoom = () => {
+          if (state.location !== 'room') {
+            state.location = 'room';
+            outingSys.setLocation('room');
+            applyRoomAtmosphere(activity === 'sleep');
+          }
+        };
+
         trayEl.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
-          const id = b.dataset.item;
-          const item = items.find((x) => x.id === id);
+          const items = subTab === 'outfit' ? OUTFITS : ACCESSORIES;
+          const ownedList = subTab === 'outfit' ? state.ownedOutfits : state.ownedAcc;
+          const item = items.find((x) => x.id === b.dataset.item);
           if (!item) return;
           if (!ownedList.includes(item.id)) {
             if (state.coins < item.cost) {
@@ -2237,8 +2603,85 @@
             say(item.id === 'none' ? 'あたまのかざりをはずしたよ！' : `${item.emoji} ${item.name}、にあうかな〜？`);
           }
           playChime([587, 784, 987], 0.06);
-          updateHUD();
-          saveState();
+          updateHUD(); saveState();
+          openTab = null; openTrayFor('dress');
+        }));
+
+        trayEl.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => {
+          const th = DECOR_THEMES.find((x) => x.id === b.dataset.theme);
+          if (!th) return;
+          if (!state.ownedThemes.includes(th.id)) {
+            if (state.coins < th.cost) {
+              say(`🪙 コインがあと${th.cost - state.coins}たりないよ！`);
+              playTone(220, 0.12, 'sine', 0.06);
+              return;
+            }
+            state.coins -= th.cost;
+            state.ownedThemes.push(th.id);
+            addDiary(`${th.emoji} お部屋を「${th.name}」に模様替えした！`);
+            spawnBurstFX('✨', 6);
+          }
+          ensureHomeRoom();
+          state.roomTheme = th.id;
+          decorSys.applyTheme(th.id);
+          say(`${th.emoji} お部屋を「${th.name}」に模様替えしたよ〜！`);
+          playChime([523, 659, 880], 0.06);
+          updateHUD(); saveState();
+          openTab = null; openTrayFor('dress');
+        }));
+
+        trayEl.querySelectorAll('[data-bed]').forEach((b) => b.addEventListener('click', () => {
+          const bd = BED_STYLES.find((x) => x.id === b.dataset.bed);
+          if (!bd) return;
+          if (!state.ownedBeds.includes(bd.id)) {
+            if (state.coins < bd.cost) {
+              say(`🪙 コインがあと${bd.cost - state.coins}たりないよ！`);
+              playTone(220, 0.12, 'sine', 0.06);
+              return;
+            }
+            state.coins -= bd.cost;
+            state.ownedBeds.push(bd.id);
+            addDiary(`${bd.emoji} 「${bd.name}」を手に入れた！`);
+            spawnBurstFX('✨', 6);
+          }
+          ensureHomeRoom();
+          state.bedStyle = bd.id;
+          decorSys.applyBedStyle(bd.id);
+          say(`${bd.emoji} 「${bd.name}」になったよ！ふかふか〜！`);
+          playChime([523, 659, 880], 0.06);
+          updateHUD(); saveState();
+          openTab = null; openTrayFor('dress');
+        }));
+
+        trayEl.querySelectorAll('[data-furn]').forEach((b) => b.addEventListener('click', () => {
+          const fu = FURNITURE_ITEMS.find((x) => x.id === b.dataset.furn);
+          if (!fu) return;
+          if (!state.ownedFurniture.includes(fu.id)) {
+            if (state.coins < fu.cost) {
+              say(`🪙 コインがあと${fu.cost - state.coins}たりないよ！`);
+              playTone(220, 0.12, 'sine', 0.06);
+              return;
+            }
+            state.coins -= fu.cost;
+            state.ownedFurniture.push(fu.id);
+            state.placedFurniture.push(fu.id);
+            addDiary(`${fu.emoji} 家具「${fu.name}」をお部屋に置いた！`);
+            spawnBurstFX('✨', 6);
+            say(`${fu.emoji} 「${fu.name}」をお部屋に置いたよ〜！`);
+          } else {
+            const idx = state.placedFurniture.indexOf(fu.id);
+            if (idx >= 0) {
+              state.placedFurniture.splice(idx, 1);
+              say(`${fu.emoji} 「${fu.name}」をしまっておいたよ`);
+            } else {
+              state.placedFurniture.push(fu.id);
+              say(`${fu.emoji} 「${fu.name}」をお部屋に出したよ！`);
+            }
+          }
+          ensureHomeRoom();
+          decorSys.applyFurniture(state.placedFurniture);
+          playChime([587, 784, 987], 0.06);
+          updateHUD(); saveState();
           openTab = null; openTrayFor('dress');
         }));
       }
@@ -2253,14 +2696,16 @@
       if (!btn || mgActive) return;
       const tab = btn.dataset.tab;
       if (activity === 'mic') { stopMic(); activity = 'idle'; }
-      if (tab === 'pet') {
-        setPetMode(!petMode);
-      } else if (tab === 'sleep') {
+      if (tab === 'sleep') {
         closeTray();
-        setPetMode(false);
+        setCareMode('none');
         if (activity === 'sleep') {
           wakeUp();
         } else {
+          if (state.location !== 'room') {
+            state.location = 'room';
+            outingSys.setLocation('room');
+          }
           activity = 'sleep';
           activityUntil = Infinity;
           applyRoomAtmosphere(true);
@@ -2273,6 +2718,12 @@
       } else {
         openTrayFor(tab);
       }
+    });
+
+    document.getElementById('btn-photo').addEventListener('click', () => {
+      ensureAudio();
+      if (mgActive) return;
+      photoStudio.open();
     });
 
     document.getElementById('btn-sfx').addEventListener('click', () => {
@@ -2338,14 +2789,12 @@
       } else if (activity === 'idle') {
         state.hunger = Math.max(10, state.hunger - 0.5);
         state.mood = Math.max(15, state.mood - 0.3);
-        if (Math.random() < 0.28 && !speechEl.classList.contains('show')) {
+        state.cleanliness = Math.max(15, state.cleanliness - 0.35);
+        if (Math.random() < 0.25 && !speechEl.classList.contains('show') && !photoStudio.isOpen()) {
           if (state.hunger < 35) say('🍰 おなかぺこぺこ…なにか食べたいな〜');
+          else if (state.cleanliness < 45) say('🛁 そろそろあわあわおふろに入りたいな〜');
           else if (state.energy < 30) say('💤 ちょっとねむくなってきちゃった…');
           else if (state.hasCream) say('🤍 ほっぺにクリームついてない？');
-          else {
-            const lines = ['🐹 きょうもぽかぽかだね〜', '🍓 ショートケーキたべたいな', '🎡 まわし車で遊びたい気分！', '✋ なでなでしてくれたら嬉しいな'];
-            say(lines[Math.floor(Math.random() * lines.length)]);
-          }
         }
       }
       updateHUD();
@@ -2362,11 +2811,17 @@
       lastMs = nowMs;
       const t = nowMs * 0.001;
 
-      if (activity !== 'idle' && activity !== 'sleep' && activity !== 'mic' && activity !== 'minigame' && nowMs > activityUntil) {
+      if (activity !== 'idle' && activity !== 'sleep' && activity !== 'mic' && activity !== 'minigame' && activity !== 'bath' && activity !== 'brush' && activity !== 'photo' && nowMs > activityUntil) {
         const prevAct = activity;
         activity = 'idle';
+        autonomy.resetToCenter(rig.basePos);
         if (prevAct === 'wheel') focusCamera('center');
       }
+
+      // Tick 3D room decor, outings (clouds/butterflies), and bath/bubbles/sparkles!
+      decorSys.update(t, dt);
+      outingSys.update(t, dt);
+      bathSys.update(dt, t, state.cleanliness);
 
       // Smooth camera transition toward active focus (yields immediately if user drags)
       if (camGoal) {
@@ -2411,7 +2866,41 @@
 
       petRubEnergy = Math.max(0, petRubEnergy - dt * 1.4);
 
-      if (petRubEnergy > 0.04) {
+      if (activity === 'photo' && photoStudio.isOpen()) {
+        const po = photoStudio.getPoseOverrides(t, rig, floorY, roomRefs);
+        if (po) {
+          bodyX = po.bodyX; bodyY = po.bodyY; bodyZ = po.bodyZ;
+          bodyRotX = po.bodyRotX; bodyRotY = po.bodyRotY; bodyRotZ = po.bodyRotZ;
+          bodyScaleX = po.bodyScaleX; bodyScaleY = po.bodyScaleY; bodyScaleZ = po.bodyScaleZ;
+          headPitch = po.headPitch; headRoll = po.headRoll; headYaw = po.headYaw;
+          headRoundCompY = po.headRoundCompY || 1.0;
+          armRX = po.armRX; armRY = po.armRY; armRZ = po.armRZ;
+          armLX = po.armLX; armLY = po.armLY; armLZ = po.armLZ;
+          footRX = po.footRX; footLX = po.footLX;
+          targetOpen = po.mouthOpen; targetPuff = po.targetPuff;
+          squint = po.squint; hug = po.hug;
+          showPlate = !!po.showPlate; showHeld = !!po.showHeld;
+          showFork = !!po.showFork; showBlanket = !!po.showBlanket;
+          showPlateFork = showPlate && showHeld;
+          heldScale = 0.72;
+          if (po.wheelSpin) wheelSpeed = po.wheelSpin;
+        }
+      } else if (activity === 'bath' || activity === 'brush') {
+        const bp = bathSys.getPose(t, petRubEnergy, floorY);
+        if (bp) {
+          bodyX = bp.bodyX; bodyY = bp.bodyY; bodyZ = bp.bodyZ;
+          bodyRotX = bp.bodyRotX; bodyRotY = bp.bodyRotY; bodyRotZ = bp.bodyRotZ;
+          bodyScaleX = bp.bodyScaleX; bodyScaleY = bp.bodyScaleY; bodyScaleZ = bp.bodyScaleZ;
+          headPitch = bp.headPitch; headRoll = bp.headRoll; headYaw = bp.headYaw;
+          headRoundCompY = bp.headRoundCompY || 1.0;
+          armRX = bp.armRX; armRY = bp.armRY; armRZ = bp.armRZ;
+          armLX = bp.armLX; armLY = bp.armLY; armLZ = bp.armLZ;
+          footRX = bp.footRX || 0; footLX = bp.footLX || 0;
+          targetOpen = bp.targetOpen; targetPuff = bp.targetPuff || 0;
+          squint = bp.squint; noseTwitch = bp.noseTwitch || 0;
+          showFork = false;
+        }
+      } else if (petRubEnergy > 0.04) {
         squint = 0.85 * Math.min(1, petRubEnergy * 1.6);
         headRoll = 0.14 * Math.sin(t * 7.5) * petRubEnergy;
         headPitch = -0.07 * petRubEnergy;
@@ -2539,15 +3028,15 @@
         squint = overspin > 0.2 ? 0.0 : 0.22;
         if (nowMs - lastSoundAt > 120) { lastSoundAt = nowMs; playTone(180 + bounce * 90, 0.03, 'triangle', 0.025); }
       } else if (activity === 'sleep') {
-        // ACTUALLY LIE DOWN ON BACK INSIDE THE CUSHION BED UNDER THE QUILT BLANKET!!
+        // ACTUALLY LIE DOWN ON BACK INSIDE THE CUSHION BED UNDER THE QUILT BLANKET (ZERO CLIPPING!)
         const breath = Math.sin(t * 1.65) * 0.5 + 0.5;
         const bGrp = roomRefs.cushion;
         const bPos = bGrp ? bGrp.position : new THREE.Vector3(0.102, 0, -0.018);
         const bRot = bGrp ? bGrp.rotation.y : -0.35;
-        bodyScaleX = 0.84; bodyScaleY = 0.84; bodyScaleZ = 0.84;
-        // Feet at bed-local +Z=0.046 so head rests dead-center on pillow at -Z=0.028!
-        const zL = 0.046;
-        const yL = 0.031 + 0.0014 * breath;
+        bodyScaleX = 0.82; bodyScaleY = 0.82; bodyScaleZ = 0.82;
+        // Feet at bed-local +Z=0.041 so head rests cleanly ON TOP of the pillow (zero cuff overlap!)
+        const zL = 0.041;
+        const yL = 0.036 + 0.0012 * breath;
         bodyX = bPos.x + zL * Math.sin(bRot);
         bodyY = floorY + yL;
         bodyZ = bPos.z + zL * Math.cos(bRot);
@@ -2556,8 +3045,9 @@
         bodyRotZ = 0.04;
         headPitch = 0.14 + 0.03 * breath;
         headRoll = 0.08;
-        armRX = -0.30; armRY = 0.22; armRZ = -0.10;
-        armLX = -0.30; armLY = -0.22; armLZ = 0.10;
+        // Arms tucked cozily beside body under the blanket so hands never poke through!
+        armRX = 0.12; armRY = 0.10; armRZ = -0.18;
+        armLX = 0.12; armLY = -0.10; armLZ = 0.18;
         targetOpen = 0.08 + 0.12 * breath;
         squint = 1.0;
         showFork = false;
@@ -2588,18 +3078,29 @@
         armRX = -0.25; armRZ = -0.25; armLX = -0.25; armLZ = 0.25;
         targetOpen = 0.35 + 0.25 * Math.sin(t * 6.0);
       } else {
-        bodyY += 0.0010 * Math.sin(t * 2.1);
-        headYaw = 0.14 * Math.sin(t * 0.55);
-        headRoll = 0.045 * Math.sin(t * 0.85);
-        headPitch = 0.03 * Math.sin(t * 1.1);
-        targetOpen = state.hunger < 35 ? 0.45 : 0.24;
+        // Autonomous cute wandering, sniffing, happy hopping, and sleepy yawns!
+        const ap = autonomy.tick(nowMs, dt, {
+          location: state.location,
+          energy: state.energy,
+          hunger: state.hunger,
+          basePos: rig.basePos,
+        });
+        bodyX = ap.x; bodyY = ap.y; bodyZ = ap.z;
+        bodyRotX = ap.rotX; bodyRotY = ap.rotY; bodyRotZ = ap.rotZ;
+        headPitch = ap.headPitch; headYaw = ap.headYaw; headRoll = ap.headRoll;
+        armRX = ap.armRX; armRY = ap.armRY; armRZ = ap.armRZ;
+        armLX = ap.armLX; armLY = ap.armLY; armLZ = ap.armLZ;
+        footRX = ap.footRX; footLX = ap.footLX;
+        targetOpen = ap.mouthOpen;
+        squint = ap.squint;
+        noseTwitch = ap.noseTwitch;
       }
 
       wheelSpeed *= Math.pow(0.14, dt);
       if (roomRefs.wheelRim) roomRefs.wheelRim.rotation.z -= wheelSpeed * dt;
       if (roomRefs.blanket) {
         roomRefs.blanket.visible = showBlanket;
-        if (showBlanket) roomRefs.blanket.scale.y = 1.0 + 0.035 * Math.sin(t * 1.65);
+        if (showBlanket) roomRefs.blanket.scale.y = 1.0 + 0.03 * Math.sin(t * 1.65);
       }
 
       if (rig.outfitProps.bee && rig.outfitProps.bee.visible) {
@@ -2617,7 +3118,10 @@
       rig.root.position.lerp(new THREE.Vector3(bodyX, bodyY, bodyZ), 0.16);
       rig.root.scale.lerp(new THREE.Vector3(bodyScaleX, bodyScaleY, bodyScaleZ), 0.16);
       rig.root.rotation.x += (bodyRotX - rig.root.rotation.x) * 0.16;
-      rig.root.rotation.y += (bodyRotY - rig.root.rotation.y) * 0.16;
+      let dRotY = bodyRotY - rig.root.rotation.y;
+      while (dRotY > Math.PI) dRotY -= Math.PI * 2;
+      while (dRotY < -Math.PI) dRotY += Math.PI * 2;
+      rig.root.rotation.y += dRotY * 0.16;
       rig.root.rotation.z += (bodyRotZ - rig.root.rotation.z) * 0.16;
       if (rig.footR) rig.footR.rotation.x = footRX;
       if (rig.footL) rig.footL.rotation.x = footLX;
