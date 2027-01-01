@@ -1,0 +1,2297 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="color-scheme" content="light dark" />
+  <title>ひつじハムスターのまいにち 3D</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface: rgba(255, 252, 246, 0.86);
+      --surface-solid: #fffdf9;
+      --border: rgba(74, 56, 40, 0.13);
+      --fg: #2c241d;
+      --muted: #76685b;
+      --accent: #2f7048;
+      --accent-soft: #e3f2e8;
+      --accent-fg: #ffffff;
+      --pink: #e25d76;
+      --amber: #e29b24;
+      --sky: #3b82c4;
+      --shadow: 0 8px 26px rgba(45, 32, 18, 0.14);
+    }
+    body.night-ui {
+      --surface: rgba(26, 30, 44, 0.86);
+      --surface-solid: #1e2336;
+      --border: rgba(255, 255, 255, 0.14);
+      --fg: #f4f1ea;
+      --muted: #aeb4c9;
+      --accent: #5bbf83;
+      --accent-soft: rgba(91, 191, 131, 0.18);
+      --accent-fg: #0e1e14;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #efe7da;
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #stage canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* FX layer for hearts, sparkles, Zzz, falling mini-game treats */
+    #fx-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 8;
+    }
+    .float-fx {
+      position: absolute;
+      font-size: 22px;
+      line-height: 1;
+      pointer-events: none;
+      animation: floatUp 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.16));
+    }
+    @keyframes floatUp {
+      0%   { opacity: 0; transform: translate(-50%, 0) scale(0.5); }
+      18%  { opacity: 1; transform: translate(-50%, -14px) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -78px) scale(0.9); }
+    }
+
+    /* Mini-game tappable falling treats */
+    .catch-treat {
+      position: absolute;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      background: rgba(255, 253, 248, 0.90);
+      border: 2px solid rgba(226, 155, 36, 0.55);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+      pointer-events: auto;
+      cursor: pointer;
+      transform: translate(-50%, -50%);
+      transition: transform 90ms ease;
+      z-index: 16;
+    }
+    .catch-treat:active { transform: translate(-50%, -50%) scale(1.22); }
+
+    /* Loading overlay */
+    #loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: #f3ece0;
+      color: #2c241d;
+      z-index: 30;
+      transition: opacity 280ms ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .prog-track { width: min(220px, 64vw); height: 7px; border-radius: 999px; background: rgba(60,40,20,0.12); overflow: hidden; }
+    .prog-fill { width: 10%; height: 100%; border-radius: 999px; background: #2f7048; transition: width 120ms ease; }
+
+    /* Top HUD */
+    .hud-top {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 12;
+    }
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .hud-card {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 11px;
+      border-radius: 14px;
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+    .hud-btn {
+      pointer-events: auto;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--fg);
+      box-shadow: var(--shadow);
+      border-radius: 12px;
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+
+    .stats-strip {
+      pointer-events: auto;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 14px;
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      max-width: 440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .stat-item { display: flex; flex-direction: column; gap: 3px; }
+    .stat-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .stat-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .stat-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .fill-hunger { background: linear-gradient(90deg, #ef9f36, #f6c453); }
+    .fill-mood   { background: linear-gradient(90deg, #e25d76, #f48ca0); }
+    .fill-energy { background: linear-gradient(90deg, #3f9660, #68c98b); }
+
+    /* Speech bubble above hamster */
+    #speech {
+      position: fixed;
+      top: calc(max(10px, env(safe-area-inset-top)) + 96px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-4px);
+      padding: 7px 14px;
+      border-radius: 18px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fg);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 11;
+      transition: opacity 220ms ease, transform 220ms ease;
+      max-width: min(310px, 86vw);
+      text-align: center;
+    }
+    #speech.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Mini-game score banner */
+    #minigame-hud {
+      position: fixed;
+      top: calc(max(10px, env(safe-area-inset-top)) + 92px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+      z-index: 18;
+      white-space: nowrap;
+    }
+    #minigame-hud.show { display: inline-flex; }
+
+    /* Petting active badge */
+    #pet-banner {
+      position: fixed;
+      bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--pink);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+      z-index: 14;
+      white-space: nowrap;
+    }
+    #pet-banner.show { display: inline-flex; }
+    #pet-banner button {
+      border: none;
+      background: rgba(255,255,255,0.24);
+      color: #fff;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    /* Bottom Drawer Tray (sits cleanly above bottom dock, never blocks hamster face!) */
+    #tray {
+      position: fixed;
+      left: 50%;
+      bottom: calc(max(10px, env(safe-area-inset-bottom)) + 72px);
+      transform: translateX(-50%) translateY(14px);
+      width: min(440px, calc(100vw - 20px));
+      padding: 12px;
+      border-radius: 18px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+      z-index: 15;
+    }
+    #tray.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+    .tray-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 9px;
+      gap: 8px;
+    }
+    .tray-title { font-size: 12.5px; font-weight: 800; color: var(--fg); }
+    .tray-close {
+      border: none;
+      background: var(--border);
+      color: var(--fg);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tray-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+    .tray-card {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+      border-radius: 13px;
+      padding: 9px 10px;
+      font: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      transition: transform 100ms, background-color 140ms, border-color 140ms;
+    }
+    .tray-card:active { transform: scale(0.96); }
+    .tray-card.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .tray-emoji { font-size: 23px; line-height: 1; flex-shrink: 0; }
+    .tray-name { font-size: 12.5px; font-weight: 700; line-height: 1.25; }
+    .tray-sub { font-size: 10.5px; color: var(--muted); font-weight: 500; }
+
+    .eat-style-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .seg-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+      border-radius: 10px;
+      padding: 6px 8px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+
+    /* Bottom Action Dock */
+    .dock-wrap {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 6px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 14;
+    }
+    .dock {
+      pointer-events: auto;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      width: min(440px, 100%);
+      padding: 5px;
+      border-radius: 18px;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .dock-btn {
+      border: none;
+      background: transparent;
+      color: var(--fg);
+      border-radius: 13px;
+      padding: 6px 2px;
+      font: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: background-color 140ms, color 140ms, transform 100ms;
+    }
+    .dock-btn:active { transform: scale(0.93); }
+    .dock-btn.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+    .dock-ico { font-size: 19px; line-height: 1.1; }
+    .dock-lbl { font-size: 10.5px; font-weight: 700; line-height: 1.1; }
+
+    /* Native Popover Diary & Room Menu */
+    #diary-menu {
+      margin: 0;
+      inset: auto;
+      top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+      right: max(10px, env(safe-area-inset-right));
+      width: min(306px, calc(100vw - 20px));
+      max-height: 70dvh;
+      overflow-y: auto;
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--fg);
+      box-shadow: var(--shadow);
+    }
+    @supports not selector(:popover-open) {
+      [popover]:not(.\:popover-open) { display: none; }
+    }
+    #diary-menu:is(:popover-open, .\:popover-open) {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .sec-h { font-size: 11px; font-weight: 800; color: var(--muted); margin: 0 0 6px 0; }
+    .time-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+    .time-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+      border-radius: 9px;
+      padding: 6px 2px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .time-btn.active { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+    .diary-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 11.5px;
+      color: var(--fg);
+    }
+    .diary-list li {
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: var(--border);
+      line-height: 1.35;
+    }
+    .menu-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-decoration: none;
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" role="application" aria-label="ひつじハムスターのまいにち 3Dゲーム"></div>
+  <div id="fx-layer"></div>
+
+  <div id="loader">
+    <div style="font-size: 32px;">🐹🏠</div>
+    <div style="font-size: 15px; font-weight: 800;">おへやを準備中…</div>
+    <div class="prog-track"><div id="prog-fill" class="prog-fill"></div></div>
+    <div id="prog-text" style="font-size: 12px; color: #76685b;">0%</div>
+  </div>
+
+  <!-- Top HUD -->
+  <header class="hud-top">
+    <div class="hud-row">
+      <div class="hud-card">
+        <span id="hud-lv">⭐ Lv.1</span>
+        <span style="opacity: 0.35;">|</span>
+        <span id="hud-title">はじめまして</span>
+        <span style="opacity: 0.35;">|</span>
+        <span id="hud-coins">🪙 60</span>
+      </div>
+      <div style="display: flex; gap: 5px;">
+        <button type="button" id="btn-sfx" class="hud-btn" aria-label="効果音の切替">🔊</button>
+        <button type="button" class="hud-btn" commandfor="diary-menu" command="toggle-popover" aria-controls="diary-menu">📖 にっき</button>
+      </div>
+    </div>
+    <div class="stats-strip">
+      <div class="stat-item">
+        <div class="stat-label"><span>🍰 おなか</span><span id="val-hunger">75</span></div>
+        <div class="stat-bar"><div id="bar-hunger" class="stat-fill fill-hunger" style="width: 75%;"></div></div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label"><span>💖 ごきげん</span><span id="val-mood">80</span></div>
+        <div class="stat-bar"><div id="bar-mood" class="stat-fill fill-mood" style="width: 80%;"></div></div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label"><span>⚡ げんき</span><span id="val-energy">85</span></div>
+        <div class="stat-bar"><div id="bar-energy" class="stat-fill fill-energy" style="width: 85%;"></div></div>
+      </div>
+    </div>
+  </header>
+
+  <div id="speech" role="status" aria-live="polite"></div>
+
+  <div id="minigame-hud">
+    <span id="mg-time">⏱ 12秒</span>
+    <span id="mg-score">🍓 0コ</span>
+  </div>
+
+  <div id="pet-banner">
+    <span id="pet-banner-text">✋ ほっぺやあたまをなでてあげよう！</span>
+    <button type="button" id="pet-done">おわり</button>
+  </div>
+
+  <!-- Secondary Popover (Diary, Room Time, Viewer Link) -->
+  <section id="diary-menu" popover aria-label="にっきとおへや設定">
+    <div>
+      <p class="sec-h">🪟 おへやの時間帯</p>
+      <div class="time-grid" id="time-group">
+        <button type="button" class="time-btn active" data-time="auto">自動</button>
+        <button type="button" class="time-btn" data-time="morning">あさ</button>
+        <button type="button" class="time-btn" data-time="day">ひる</button>
+        <button type="button" class="time-btn" data-time="evening">ゆう</button>
+        <button type="button" class="time-btn" data-time="night">よる</button>
+      </div>
+    </div>
+    <div>
+      <p class="sec-h">📖 まいにち日記（なかよし経験値 <span id="exp-readout">0/40</span>）</p>
+      <ul class="diary-list" id="diary-list"></ul>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+      <a class="menu-link" href="./">
+        <span>🔄 3Dビューワーへ戻る</span>
+        <span style="font-size: 11px; color: var(--muted);">GLB/STL保存</span>
+      </a>
+      <button type="button" id="btn-reset-cam" class="menu-link" style="background: transparent; cursor: pointer;">
+        <span>📷 視点を正面にもどす</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Contextual Bottom Tray -->
+  <section id="tray" aria-label="アクション選択"></section>
+
+  <!-- Bottom 5-Action Dock -->
+  <nav class="dock-wrap" aria-label="お世話メニュー">
+    <div class="dock" id="main-dock">
+      <button type="button" class="dock-btn" data-tab="pet">
+        <span class="dock-ico">✋</span>
+        <span class="dock-lbl">なでる</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="feed">
+        <span class="dock-ico">🍰</span>
+        <span class="dock-lbl">ごはん</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="play">
+        <span class="dock-ico">🎾</span>
+        <span class="dock-lbl">あそぶ</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="sleep">
+        <span class="dock-ico">💤</span>
+        <span class="dock-lbl">ねる</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="dress">
+        <span class="dock-ico">🎀</span>
+        <span class="dock-lbl">おしゃれ</span>
+      </button>
+    </div>
+  </nav>
+
+  <script type="module">
+    if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+      import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js').catch(() => {});
+    }
+    if (!('commandForElement' in HTMLButtonElement.prototype)) {
+      import('https://esm.run/invokers-polyfill').catch(() => {});
+    }
+
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // =========================================================================
+    // 1. Cozy Persistent Game State (localStorage)
+    // =========================================================================
+    const SAVE_KEY = 'sheep_hamster_life_v1';
+    const TITLES = [
+      'はじめまして', 'おやつ仲間', 'ほっぺ友だち', 'ひつじ親友',
+      'ケーキ相棒', 'もぐもぐ名人', 'ずっと一緒', '伝説のひつじハム'
+    ];
+    const TREATS = [
+      { id: 'shortcake', name: 'ショートケーキ', emoji: '🍰', cost: 0,  hunger: 26, mood: 16, cream: true,  desc: 'クリームがつくよ！無料' },
+      { id: 'seed',      name: 'ひまわりのタネ', emoji: '🌻', cost: 0,  hunger: 18, mood: 12, cream: false, desc: 'カリカリ大好き・無料' },
+      { id: 'pudding',   name: 'カスタードプリン', emoji: '🍮', cost: 10, hunger: 32, mood: 22, cream: true,  desc: 'ぷるぷる・🪙10' },
+      { id: 'cookie',    name: 'チョコクッキー', emoji: '🍪', cost: 15, hunger: 28, mood: 26, cream: false, desc: 'サクサクごほうび・🪙15' },
+    ];
+    const ACCESSORIES = [
+      { id: 'none',   name: 'なし',         emoji: '🐑', cost: 0,  desc: 'そのままの羊フード' },
+      { id: 'bow',    name: 'あかいリボン', emoji: '🎀', cost: 25, desc: '耳よこにちょこん' },
+      { id: 'crown',  name: 'ミニ王冠',     emoji: '👑', cost: 45, desc: 'きらきらゴールド' },
+      { id: 'flower', name: '花かんむり',   emoji: '🌸', cost: 35, desc: '春のおはな飾り' },
+      { id: 'shades', name: 'サングラス',   emoji: '🕶️', cost: 50, desc: 'クールに変身！' },
+    ];
+
+    function defaultState() {
+      return {
+        hunger: 74,
+        mood: 80,
+        energy: 86,
+        coins: 60,
+        level: 1,
+        exp: 0,
+        eatStyle: 'hamster', // 'hamster' | 'fork'
+        hasCream: true,      // Start with cute bit of cake cream on cheeks!
+        accessory: 'none',
+        ownedAcc: ['none'],
+        timePref: 'auto',
+        sfx: true,
+        lastSaved: Date.now(),
+        diary: ['🏠 ひつじハムスターとの暮らしがスタート！'],
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return defaultState();
+        const st = Object.assign(defaultState(), JSON.parse(raw));
+        // Gentle offline elapsed decay (never punishes or kills!)
+        const mins = Math.max(0, Math.min(720, (Date.now() - (st.lastSaved || Date.now())) / 60000));
+        if (mins > 2) {
+          st.hunger = Math.max(18, Math.round(st.hunger - mins * 0.14));
+          st.mood   = Math.max(25, Math.round(st.mood - mins * 0.09));
+          st.energy = Math.min(100, Math.round(st.energy + mins * 0.12));
+        }
+        return st;
+      } catch {
+        return defaultState();
+      }
+    }
+
+    const state = loadState();
+    function saveState() {
+      state.lastSaved = Date.now();
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function addDiary(msg) {
+      const d = new Date();
+      const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      state.diary.unshift(`${ts} ${msg}`);
+      if (state.diary.length > 14) state.diary.length = 14;
+      renderDiary();
+    }
+
+    function expNeeded(lv) { return 35 + (lv - 1) * 25; }
+    function gainBond(expGain, coinGain = 0) {
+      state.exp += expGain;
+      state.coins += coinGain;
+      while (state.exp >= expNeeded(state.level)) {
+        state.exp -= expNeeded(state.level);
+        state.level++;
+        playChime([523, 659, 784, 1046], 0.09);
+        say(`🎉 なかよしLv.${state.level}になったよ！`);
+        addDiary(`✨ なかよしLv.${state.level}「${TITLES[Math.min(TITLES.length - 1, state.level - 1)]}」にアップ！`);
+        spawnBurstFX('✨', 6);
+      }
+      updateHUD();
+      saveState();
+    }
+
+    // =========================================================================
+    // 2. Cozy Web Audio Sound Synth (Zero external audio files!)
+    // =========================================================================
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!state.sfx) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+    function playTone(freq, dur = 0.09, type = 'sine', gainVal = 0.08, delay = 0) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+    function playChime(freqs, step = 0.07) {
+      freqs.forEach((f, i) => playTone(f, 0.16, 'triangle', 0.075, i * step));
+    }
+    function playNibbleTick() {
+      playTone(320 + Math.random() * 140, 0.032, 'triangle', 0.035);
+    }
+
+    // =========================================================================
+    // 3. Three.js Cozy 3D Living Room Diorama
+    // =========================================================================
+    const stage = document.getElementById('stage');
+    const fxLayer = document.getElementById('fx-layer');
+    const speechEl = document.getElementById('speech');
+
+    let speechTimer = null;
+    function say(text, ms = 2600) {
+      speechEl.textContent = text;
+      speechEl.classList.add('show');
+      clearTimeout(speechTimer);
+      speechTimer = setTimeout(() => speechEl.classList.remove('show'), ms);
+    }
+
+    function spawnFX(emoji, xPct = 50, yPct = 45) {
+      const el = document.createElement('div');
+      el.className = 'float-fx';
+      el.textContent = emoji;
+      el.style.left = xPct + '%';
+      el.style.top = yPct + '%';
+      fxLayer.appendChild(el);
+      setTimeout(() => el.remove(), 1100);
+    }
+    function spawnBurstFX(emoji, count = 4) {
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => spawnFX(emoji, 36 + Math.random() * 28, 34 + Math.random() * 22), i * 85);
+      }
+    }
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.50;
+
+    // Dynamic Time-of-Day Lights
+    const hemi = new THREE.HemisphereLight(0xfffaf0, 0xc9b49a, 0.85);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.50);
+    keyLight.position.set(0.26, 0.36, 0.30);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(512, 512);
+    keyLight.shadow.camera.near = 0.05;
+    keyLight.shadow.camera.far = 1.6;
+    const sd = 0.24;
+    keyLight.shadow.camera.left = -sd; keyLight.shadow.camera.right = sd;
+    keyLight.shadow.camera.top = sd;   keyLight.shadow.camera.bottom = -sd;
+    keyLight.shadow.bias = -0.0006;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xd9e8ff, 0.55);
+    fillLight.position.set(-0.28, 0.18, 0.20);
+    scene.add(fillLight);
+
+    const lampLight = new THREE.PointLight(0xffcb77, 0.0, 0.75, 1.8);
+    lampLight.position.set(0.115, 0.135, -0.088);
+    scene.add(lampLight);
+
+    const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.01, 6.0);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.enablePan = false;
+    controls.minDistance = 0.16;
+    controls.maxDistance = 0.72;
+    controls.minPolarAngle = 0.45;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minAzimuthAngle = -Math.PI * 0.48;
+    controls.maxAzimuthAngle = Math.PI * 0.48;
+
+    // Procedural wood floor & woven rug Canvas textures
+    function makeWoodTex() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#d9b589';
+      g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 8; i++) {
+        const y = i * 64;
+        g.fillStyle = i % 2 === 0 ? '#d8b487' : '#cfa879';
+        g.fillRect(0, y, 512, 62);
+        g.fillStyle = 'rgba(110, 74, 38, 0.18)';
+        g.fillRect(0, y + 62, 512, 2);
+        for (let k = 0; k < 14; k++) {
+          g.strokeStyle = 'rgba(130, 88, 44, 0.08)';
+          g.beginPath();
+          g.moveTo(0, y + 4 + k * 4.2);
+          g.bezierCurveTo(170, y + k * 4.4 + 3, 340, y + k * 4.0 - 2, 512, y + 4 + k * 4.2);
+          g.stroke();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2.5, 2.5);
+      return tex;
+    }
+
+    function makeRugTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f4efe2';
+      g.fillRect(0, 0, 256, 256);
+      const cx = 128, cy = 128;
+      const rings = [
+        [124, '#8db493'], [114, '#f5f0e3'], [104, '#e6d8b9'],
+        [92, '#f8f5ec'],  [72, '#dde9dc'],  [62, '#f8f5ec'],
+      ];
+      for (const [r, col] of rings) {
+        g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = col; g.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Build Cozy Miniature Room
+    const roomRefs = { skyMat: null, lampShadeMat: null, wheelRim: null, starsGroup: null, cushion: null };
+    function buildCozyRoom() {
+      const room = new THREE.Group();
+
+      // Floor
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(0.46, 64),
+        new THREE.MeshStandardMaterial({ map: makeWoodTex(), roughness: 0.72, metalness: 0.02 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      room.add(floor);
+
+      // Cozy woven circular rug right under the hamster
+      const rug = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.115, 0.118, 0.003, 48),
+        new THREE.MeshStandardMaterial({ map: makeRugTex(), roughness: 0.94 })
+      );
+      rug.position.set(0, 0.0015, 0.005);
+      rug.receiveShadow = true;
+      room.add(rug);
+
+      // Curved cozy back corner wall (so orbiting feels warm & enclosed!)
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xf6eedf, roughness: 0.90 });
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.012), wallMat);
+      backWall.position.set(0, 0.17, -0.145);
+      backWall.receiveShadow = true;
+      room.add(backWall);
+
+      // Pastel sage lower wainscoting & trim
+      const wainscot = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.085, 0.015),
+        new THREE.MeshStandardMaterial({ color: 0xd9e3d5, roughness: 0.85 })
+      );
+      wainscot.position.set(0, 0.0425, -0.142);
+      wainscot.receiveShadow = true;
+      room.add(wainscot);
+
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.008, 0.020),
+        new THREE.MeshStandardMaterial({ color: 0xfaf7f0, roughness: 0.75 })
+      );
+      trim.position.set(0, 0.086, -0.140);
+      room.add(trim);
+
+      // Sunlit / Starry Window on Back Wall
+      const winGrp = new THREE.Group();
+      winGrp.position.set(0.0, 0.195, -0.138);
+      roomRefs.skyMat = new THREE.MeshBasicMaterial({ color: 0x9fd3f7 });
+      const skyPane = new THREE.Mesh(new THREE.PlaneGeometry(0.145, 0.118), roomRefs.skyMat);
+      winGrp.add(skyPane);
+
+      // Twinkling night stars inside window
+      const stars = new THREE.Group();
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+      for (const [sx, sy, sr] of [[-0.045, 0.032, 0.003], [0.038, 0.036, 0.0045], [-0.015, 0.015, 0.0025], [0.048, -0.008, 0.0028], [-0.052, -0.018, 0.0022]]) {
+        const st = new THREE.Mesh(new THREE.CircleGeometry(sr, 8), starMat);
+        st.position.set(sx, sy, 0.001);
+        stars.add(st);
+      }
+      // Cute crescent moon
+      const moon = new THREE.Mesh(new THREE.CircleGeometry(0.012, 18), new THREE.MeshBasicMaterial({ color: 0xffe891 }));
+      moon.position.set(-0.038, 0.025, 0.001);
+      stars.add(moon);
+      stars.visible = false;
+      winGrp.add(stars);
+      roomRefs.starsGroup = stars;
+
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0xfaf6ee, roughness: 0.65 });
+      const fTop = new THREE.Mesh(new THREE.BoxGeometry(0.162, 0.010, 0.012), frameMat); fTop.position.set(0, 0.062, 0.003);
+      const fBot = new THREE.Mesh(new THREE.BoxGeometry(0.172, 0.012, 0.018), frameMat); fBot.position.set(0, -0.062, 0.006);
+      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.132, 0.012), frameMat); fL.position.set(-0.076, 0, 0.003);
+      const fR = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.132, 0.012), frameMat); fR.position.set(0.076, 0, 0.003);
+      const barH = new THREE.Mesh(new THREE.BoxGeometry(0.148, 0.006, 0.008), frameMat); barH.position.set(0, 0, 0.003);
+      const barV = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.122, 0.008), frameMat); barV.position.set(0, 0, 0.003);
+      winGrp.add(fTop, fBot, fL, fR, barH, barV);
+      room.add(winGrp);
+
+      // 1. Mini Wooden Hamster Exercise Wheel (left side of room!)
+      const wheelGrp = new THREE.Group();
+      wheelGrp.position.set(-0.118, 0.0, -0.062);
+      wheelGrp.rotation.y = 0.42;
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xc9965c, roughness: 0.72 });
+      const woodLight = new THREE.MeshStandardMaterial({ color: 0xe6be8a, roughness: 0.78 });
+      const wBase = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.007, 0.042), woodMat);
+      wBase.position.y = 0.0035; wBase.castShadow = true; wBase.receiveShadow = true;
+      const wPost = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.062, 0.010), woodMat);
+      wPost.position.set(0, 0.036, -0.014); wPost.castShadow = true;
+      wheelGrp.add(wBase, wPost);
+
+      const spinWheel = new THREE.Group();
+      spinWheel.position.set(0, 0.062, 0.002);
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.028, 32, 1, true), woodLight);
+      drum.rotation.x = Math.PI / 2; drum.material.side = THREE.DoubleSide; drum.castShadow = true;
+      const backDisc = new THREE.Mesh(new THREE.CircleGeometry(0.046, 32), woodMat);
+      backDisc.position.z = -0.014; backDisc.rotation.y = Math.PI;
+      const backDiscFront = new THREE.Mesh(new THREE.CircleGeometry(0.046, 32), woodLight);
+      backDiscFront.position.z = -0.013;
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.032, 14), woodMat);
+      hub.rotation.x = Math.PI / 2;
+      spinWheel.add(drum, backDisc, backDiscFront, hub);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rung = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.003, 0.026), woodMat);
+        rung.position.set(Math.cos(a) * 0.043, Math.sin(a) * 0.043, 0);
+        spinWheel.add(rung);
+      }
+      wheelGrp.add(spinWheel);
+      roomRefs.wheelRim = spinWheel;
+      room.add(wheelGrp);
+
+      // 2. Cozy Round Cushion Bed (right side of room!)
+      const bedGrp = new THREE.Group();
+      bedGrp.position.set(0.112, 0.0, -0.018);
+      const cushBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.052, 0.056, 0.018, 32),
+        new THREE.MeshStandardMaterial({ color: 0xf4d299, roughness: 0.92 })
+      );
+      cushBase.position.y = 0.009; cushBase.castShadow = true; cushBase.receiveShadow = true;
+      const cushRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.045, 0.012, 14, 32),
+        new THREE.MeshStandardMaterial({ color: 0xf8e3be, roughness: 0.94 })
+      );
+      cushRim.rotation.x = Math.PI / 2; cushRim.position.y = 0.019; cushRim.castShadow = true;
+      bedGrp.add(cushBase, cushRim);
+      roomRefs.cushion = bedGrp;
+      room.add(bedGrp);
+
+      // 3. Cute Nightstand + Glowing Warm Lamp + Mini Plant (back right!)
+      const standGrp = new THREE.Group();
+      standGrp.position.set(0.115, 0.0, -0.092);
+      const tblTop = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.008, 0.055), woodMat);
+      tblTop.position.y = 0.066; tblTop.castShadow = true; tblTop.receiveShadow = true;
+      standGrp.add(tblTop);
+      for (const [lx, lz] of [[-0.026, -0.020], [0.026, -0.020], [-0.026, 0.020], [0.026, 0.020]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.003, 0.066, 8), woodMat);
+        leg.position.set(lx, 0.033, lz); leg.castShadow = true;
+        standGrp.add(leg);
+      }
+      const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.014, 0.024, 16), new THREE.MeshStandardMaterial({ color: 0xded4c5, roughness: 0.5 }));
+      lampBase.position.set(0.004, 0.082, 0);
+      roomRefs.lampShadeMat = new THREE.MeshStandardMaterial({ color: 0xfff3d4, emissive: 0xffb84d, emissiveIntensity: 0.15, roughness: 0.6 });
+      const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.023, 0.026, 20), roomRefs.lampShadeMat);
+      lampShade.position.set(0.004, 0.105, 0); lampShade.castShadow = true;
+      standGrp.add(lampBase, lampShade);
+      room.add(standGrp);
+
+      // 4. Mini Potted Succulent (back left!)
+      const potGrp = new THREE.Group();
+      potGrp.position.set(-0.095, 0.0, -0.108);
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.012, 0.022, 16), new THREE.MeshStandardMaterial({ color: 0xd48562, roughness: 0.78 }));
+      pot.position.y = 0.011; pot.castShadow = true;
+      potGrp.add(pot);
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x56965d, roughness: 0.65 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const lf = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 8), leafMat);
+        lf.scale.set(0.75, 1.4, 0.5);
+        lf.position.set(Math.cos(a) * 0.009, 0.026, Math.sin(a) * 0.009);
+        lf.rotation.set(Math.sin(a) * 0.4, -a, -Math.cos(a) * 0.4);
+        potGrp.add(lf);
+      }
+      room.add(potGrp);
+
+      scene.add(room);
+    }
+    buildCozyRoom();
+
+    function resolveTimeSlot() {
+      if (state.timePref !== 'auto') return state.timePref;
+      const h = new Date().getHours();
+      if (h >= 6 && h < 10) return 'morning';
+      if (h >= 10 && h < 16) return 'day';
+      if (h >= 16 && h < 19) return 'evening';
+      return 'night';
+    }
+
+    function applyRoomAtmosphere(forceSleepDim = false) {
+      const slot = forceSleepDim ? 'night' : resolveTimeSlot();
+      const palettes = {
+        morning: { bg: 0xf4ece0, sky: 0xb7e0ff, key: 0xfff0d4, keyI: 1.55, hemiS: 0xfff8ec, hemiI: 0.90, lamp: 0.05, em: 0.10, dark: false },
+        day:     { bg: 0xefe9dd, sky: 0x8ecdf7, key: 0xfffaf0, keyI: 1.55, hemiS: 0xffffff, hemiI: 0.92, lamp: 0.00, em: 0.05, dark: false },
+        evening: { bg: 0xe6d4c4, sky: 0xf29f74, key: 0xffb97a, keyI: 1.45, hemiS: 0xffdcc4, hemiI: 0.78, lamp: 0.65, em: 0.70, dark: false },
+        night:   { bg: 0x1c2135, sky: 0x1a2244, key: 0x99b3e8, keyI: 0.55, hemiS: 0x5c6d9c, hemiI: 0.55, lamp: 1.45, em: 1.35, dark: true  },
+      };
+      const p = palettes[slot] || palettes.day;
+      scene.background = new THREE.Color(p.bg);
+      roomRefs.skyMat.color.setHex(p.sky);
+      roomRefs.starsGroup.visible = slot === 'night';
+      keyLight.color.setHex(p.key);
+      keyLight.intensity = p.keyI;
+      hemi.color.setHex(p.hemiS);
+      hemi.intensity = p.hemiI;
+      lampLight.intensity = p.lamp;
+      roomRefs.lampShadeMat.emissiveIntensity = p.em;
+      document.body.classList.toggle('night-ui', p.dark);
+    }
+
+    // =========================================================================
+    // 4. 3D Treats, Cream Smudges, Fork, & Unlockable 3D Accessories
+    // =========================================================================
+    const M = {
+      plate:      new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: 0.18, metalness: 0.04 }),
+      gold:       new THREE.MeshStandardMaterial({ color: 0xe3be62, roughness: 0.25, metalness: 0.78 }),
+      sponge:     new THREE.MeshStandardMaterial({ color: 0xf3cb72, roughness: 0.88 }),
+      spongeDark: new THREE.MeshStandardMaterial({ color: 0xdca746, roughness: 0.90 }),
+      cream:      new THREE.MeshStandardMaterial({ color: 0xfffdf8, roughness: 0.36 }),
+      pinkCream:  new THREE.MeshStandardMaterial({ color: 0xf9bec8, roughness: 0.36 }),
+      berry:      new THREE.MeshStandardMaterial({ color: 0xd9253a, roughness: 0.28, metalness: 0.04 }),
+      berryInner: new THREE.MeshStandardMaterial({ color: 0xf25b6d, roughness: 0.42 }),
+      seedShell:  new THREE.MeshStandardMaterial({ color: 0x3f3c3a, roughness: 0.52 }),
+      seedStripe: new THREE.MeshStandardMaterial({ color: 0xe8e2d5, roughness: 0.65 }),
+      caramel:    new THREE.MeshStandardMaterial({ color: 0x6b3214, roughness: 0.22 }),
+      custard:    new THREE.MeshStandardMaterial({ color: 0xf7da72, roughness: 0.30 }),
+      cookie:     new THREE.MeshStandardMaterial({ color: 0xd69a55, roughness: 0.86 }),
+      choco:      new THREE.MeshStandardMaterial({ color: 0x422312, roughness: 0.42 }),
+      ribbon:     new THREE.MeshStandardMaterial({ color: 0xd93850, roughness: 0.55 }),
+      lens:       new THREE.MeshStandardMaterial({ color: 0x161820, roughness: 0.08, metalness: 0.55 }),
+      petalPink:  new THREE.MeshStandardMaterial({ color: 0xf9a8be, roughness: 0.62 }),
+      petalYel:   new THREE.MeshStandardMaterial({ color: 0xfae17d, roughness: 0.62 }),
+      petalWht:   new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.65 }),
+      leaf:       new THREE.MeshStandardMaterial({ color: 0x48924d, roughness: 0.65 }),
+    };
+
+    function createTreatMesh(treatId, scale = 1.0) {
+      const g = new THREE.Group();
+      if (treatId === 'shortcake') {
+        const sh = new THREE.Shape();
+        sh.moveTo(-0.0085, -0.0075); sh.lineTo(0.0085, -0.0075);
+        sh.lineTo(0.0065, 0.0080); sh.quadraticCurveTo(0, 0.0095, -0.0065, 0.0080);
+        sh.closePath();
+        const mk = (h, y0, mat) => {
+          const geo = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: true, bevelThickness: 0.0006, bevelSize: 0.0005, bevelSegments: 2 });
+          geo.rotateX(-Math.PI / 2);
+          const m = new THREE.Mesh(geo, mat); m.position.y = y0; m.castShadow = true; return m;
+        };
+        g.add(mk(0.0046, -0.0070, M.sponge), mk(0.0030, -0.0024, M.cream), mk(0.0044, 0.0006, M.sponge), mk(0.0024, 0.0050, M.cream));
+        const st1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.0018, 10), M.berryInner);
+        st1.rotation.x = Math.PI / 2; st1.position.set(-0.0028, -0.0009, 0.0078);
+        const st2 = st1.clone(); st2.position.set(0.0030, -0.0009, 0.0076);
+        const td = new THREE.Mesh(new THREE.SphereGeometry(0.0040, 10, 8), M.cream); td.scale.set(1.1, 0.65, 1); td.position.set(0, 0.0086, 0);
+        const tb = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 10, 8), M.berry); tb.scale.set(0.95, 1.15, 0.95); tb.position.set(0, 0.0118, 0.0008);
+        g.add(st1, st2, td, tb);
+      } else if (treatId === 'seed') {
+        const seedGeo = new THREE.SphereGeometry(0.0065, 16, 12);
+        const p = seedGeo.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const y = p.getY(i);
+          const t = Math.max(0, Math.min(1, (y + 0.0065) / 0.013));
+          const tap = 0.35 + 0.85 * Math.sin(t * Math.PI) ** 0.7;
+          p.setX(i, p.getX(i) * tap * 0.82);
+          p.setZ(i, p.getZ(i) * tap * 0.48);
+          p.setY(i, y * 1.65);
+        }
+        seedGeo.computeVertexNormals();
+        const body = new THREE.Mesh(seedGeo, M.seedShell); body.castShadow = true;
+        const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.0014, 0.014, 0.0056), M.seedStripe); stripeL.position.x = -0.0022;
+        const stripeR = stripeL.clone(); stripeR.position.x = 0.0022;
+        g.add(body, stripeL, stripeR);
+      } else if (treatId === 'pudding') {
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0105, 0.011, 22), M.custard);
+        body.position.y = -0.001; body.castShadow = true;
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.0071, 0.0078, 0.0032, 22), M.caramel);
+        top.position.y = 0.0056;
+        const cr = new THREE.Mesh(new THREE.SphereGeometry(0.0036, 10, 8), M.cream); cr.scale.set(1.1, 0.65, 1.1); cr.position.y = 0.0082;
+        const ch = new THREE.Mesh(new THREE.SphereGeometry(0.0024, 10, 8), M.berry); ch.position.y = 0.0106;
+        g.add(body, top, cr, ch);
+      } else {
+        // Chocolate chip cookie
+        const ck = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.0046, 22), M.cookie);
+        ck.rotation.x = Math.PI * 0.42; ck.castShadow = true;
+        g.add(ck);
+        for (const [cx, cy, cz] of [[-0.004, 0.003, 0.0024], [0.0045, 0.002, 0.0024], [0, -0.003, 0.0025], [-0.0035, -0.004, 0.0022], [0.003, -0.004, 0.0022]]) {
+          const ch = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 8, 6), M.choco);
+          ch.position.set(cx, cy, cz);
+          g.add(ch);
+        }
+      }
+      g.scale.setScalar(scale);
+      return g;
+    }
+
+    function createMouthCreamSmudge(mouthBox) {
+      const g = new THREE.Group();
+      const mx = (mouthBox.min.x + mouthBox.max.x) * 0.5;
+      const my = (mouthBox.min.y + mouthBox.max.y) * 0.5;
+      const mz = mouthBox.max.z;
+      const mw = (mouthBox.max.x - mouthBox.min.x) * 0.5;
+      const mh = (mouthBox.max.y - mouthBox.min.y) * 0.5;
+      const addBlob = (x, y, z, rx, ry, rz, mat = M.cream) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), mat);
+        m.scale.set(rx, ry, rz); m.position.set(x, y, z); g.add(m);
+      };
+      addBlob(mx + mw * 1.48, my + mh * 0.10, mz - 0.0012, 0.0045, 0.0035, 0.0028);
+      addBlob(mx + mw * 1.92, my + mh * 0.44, mz - 0.0024, 0.0031, 0.0025, 0.0022);
+      addBlob(mx + mw * 1.12, my - mh * 0.30, mz - 0.0005, 0.0029, 0.0022, 0.0020);
+      addBlob(mx + mw * 1.62, my - mh * 0.12, mz - 0.0008, 0.0021, 0.0016, 0.0015, M.pinkCream);
+      addBlob(mx - mw * 1.30, my - mh * 0.22, mz - 0.0010, 0.0031, 0.0024, 0.0021);
+      for (const [cx, cy, cz, cr, mat] of [
+        [mx + mw * 1.55, my + mh * 0.34, mz + 0.0012, 0.0015, M.sponge],
+        [mx + mw * 1.86, my - mh * 0.16, mz + 0.0002, 0.0012, M.spongeDark],
+        [mx - mw * 1.40, my - mh * 0.02, mz + 0.0010, 0.0013, M.sponge],
+        [mx + mw * 1.34, my + mh * 0.02, mz + 0.0016, 0.0010, M.berry],
+      ]) {
+        const cm = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 0), mat);
+        cm.position.set(cx, cy, cz);
+        g.add(cm);
+      }
+      return g;
+    }
+
+    function createAccessories(headBox, eyeLPos, eyeRPos) {
+      const acc = {};
+      const topY = headBox.max.y;
+
+      // 1. Red Satin Bow perched cutely beside the right yellow horn
+      const bow = new THREE.Group();
+      const bCenter = new THREE.Mesh(new THREE.SphereGeometry(0.0052, 12, 10), M.ribbon);
+      const bL = new THREE.Mesh(new THREE.ConeGeometry(0.0085, 0.014, 12), M.ribbon);
+      bL.rotation.z = -Math.PI * 0.48; bL.position.x = -0.008; bL.scale.set(1, 1, 0.55);
+      const bR = bL.clone(); bR.rotation.z = Math.PI * 0.48; bR.position.x = 0.008;
+      bow.add(bCenter, bL, bR);
+      bow.position.set(-0.022, topY - 0.010, 0.018);
+      bow.rotation.set(0.20, -0.35, 0.35);
+      bow.visible = false;
+      acc.bow = bow;
+
+      // 2. Golden Mini Crown right on top of the sheep hood
+      const crown = new THREE.Group();
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.008, 20, 1, true), M.gold);
+      band.material.side = THREE.DoubleSide;
+      crown.add(band);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const pt = new THREE.Mesh(new THREE.ConeGeometry(0.0042, 0.0095, 6), M.gold);
+        pt.position.set(Math.cos(a) * 0.0125, 0.0075, Math.sin(a) * 0.0125);
+        const gem = new THREE.Mesh(new THREE.SphereGeometry(0.0020, 8, 8), M.berry);
+        gem.position.set(Math.cos(a) * 0.0125, 0.0122, Math.sin(a) * 0.0125);
+        crown.add(pt, gem);
+      }
+      crown.position.set(0, topY + 0.002, 0.005);
+      crown.rotation.x = 0.14;
+      crown.visible = false;
+      acc.crown = crown;
+
+      // 3. Spring Flower Crown around the top of the hood
+      const flower = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.027, 0.0024, 8, 28), M.leaf);
+      ring.rotation.x = Math.PI / 2;
+      flower.add(ring);
+      const pMats = [M.petalPink, M.petalWht, M.petalYel];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const fl = new THREE.Group();
+        const pm = pMats[i % pMats.length];
+        for (let k = 0; k < 5; k++) {
+          const pa = (k / 5) * Math.PI * 2;
+          const pt = new THREE.Mesh(new THREE.SphereGeometry(0.0030, 8, 6), pm);
+          pt.scale.set(1, 0.45, 1);
+          pt.position.set(Math.cos(pa) * 0.0032, 0, Math.sin(pa) * 0.0032);
+          fl.add(pt);
+        }
+        const ctr = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 6), M.petalYel);
+        ctr.position.y = 0.0008;
+        fl.add(ctr);
+        fl.position.set(Math.cos(a) * 0.027, 0.002, Math.sin(a) * 0.027);
+        fl.rotation.x = 0.35;
+        flower.add(fl);
+      }
+      flower.position.set(0, topY - 0.008, 0.008);
+      flower.rotation.x = 0.28;
+      flower.visible = false;
+      acc.flower = flower;
+
+      // 4. Cool Tiny Sunglasses perched right over the glossy bead eyes!
+      const shades = new THREE.Group();
+      const ey = (eyeLPos.y + eyeRPos.y) * 0.5;
+      const ez = Math.max(eyeLPos.z, eyeRPos.z) + 0.0035;
+      const dx = Math.abs(eyeLPos.x - eyeRPos.x) * 0.5;
+      const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.0115, 0.0075, 0.0024), M.lens);
+      lensL.position.set(dx, 0, 0);
+      const lensR = lensL.clone(); lensR.position.set(-dx, 0, 0);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(dx * 2, 0.0020, 0.0022), M.gold);
+      bridge.position.set(0, 0.0020, 0);
+      shades.add(lensL, lensR, bridge);
+      shades.position.set(0, ey, ez);
+      shades.visible = false;
+      acc.shades = shades;
+
+      return acc;
+    }
+
+    // Falling crumb particle pool
+    const crumbs = [];
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.0014, 0), i % 2 === 0 ? M.sponge : M.cream);
+      m.visible = false;
+      scene.add(m);
+      crumbs.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0 });
+    }
+    function spawnCrumbs(origin) {
+      let n = 0;
+      for (const p of crumbs) {
+        if (p.life > 0) continue;
+        p.mesh.position.copy(origin);
+        p.vx = (Math.random() - 0.5) * 0.05;
+        p.vy = 0.015 + Math.random() * 0.03;
+        p.vz = 0.02 + Math.random() * 0.035;
+        p.life = 0.7 + Math.random() * 0.4;
+        p.mesh.visible = true;
+        if (++n >= 4) break;
+      }
+    }
+
+    // =========================================================================
+    // 5. Load Real 3D Plushie & Assemble Articulated Game Rig
+    // =========================================================================
+    const rig = {
+      root: null, head: null, mouth: null, tonguePivot: null,
+      nose: null, eyeL: null, eyeR: null,
+      armR: null, armL: null, armRBase: new THREE.Vector3(), armLBase: new THREE.Vector3(),
+      fork: null, plateFork: null, forkBiteHolder: null,
+      heldTreatHolder: null, heldBasePos: new THREE.Vector3(),
+      plateGroup: null, plateTreatHolder: null,
+      mouthSmudge: null, accessories: {},
+      mouthWorld: new THREE.Vector3(),
+      basePos: new THREE.Vector3(),
+    };
+
+    let center = new THREE.Vector3(0, 0.06, 0);
+    let floorY = 0;
+    let loadedModel = null;
+
+    function findPart(root, name) {
+      let f = null; root.traverse((o) => { if (!f && o.name === name) f = o; }); return f;
+    }
+
+    function setDisplayedTreat(treatId) {
+      if (rig.plateTreatHolder) {
+        rig.plateTreatHolder.clear();
+        rig.plateTreatHolder.add(createTreatMesh(treatId, 1.45));
+      }
+      if (rig.heldTreatHolder) {
+        rig.heldTreatHolder.clear();
+        rig.heldTreatHolder.add(createTreatMesh(treatId, 1.05));
+      }
+      if (rig.forkBiteHolder) {
+        rig.forkBiteHolder.clear();
+        rig.forkBiteHolder.add(createTreatMesh(treatId, 0.62));
+      }
+    }
+
+    function applyAccessory(accId) {
+      for (const [k, obj] of Object.entries(rig.accessories)) {
+        obj.visible = k === accId;
+      }
+    }
+
+    function buildRig(model) {
+      model.updateMatrixWorld(true);
+      const totalBox = new THREE.Box3().setFromObject(model);
+      const H = totalBox.max.y - totalBox.min.y;
+      floorY = totalBox.min.y;
+      rig.root = model;
+      rig.basePos.copy(model.position);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, floorY + H * 0.46, 0);
+      model.add(headGroup);
+      headGroup.updateMatrixWorld(true);
+
+      const headFur = findPart(model, 'Head_GreyFur');
+      const hoodObj = findPart(model, 'Hood_CreamSheep');
+      const headBox = new THREE.Box3();
+      if (headFur) headBox.expandByObject(headFur);
+      if (hoodObj) headBox.expandByObject(hoodObj);
+
+      for (const n of ['Head_GreyFur', 'Hood_CreamSheep', 'Horn_Right_Yellow', 'Horn_Left_Yellow', 'Philtrum_Maroon']) {
+        const o = findPart(model, n);
+        if (o) headGroup.attach(o);
+      }
+
+      const mouthObj = findPart(model, 'Mouth_Maroon');
+      const tongueObj = findPart(model, 'Tongue_Pink');
+      if (mouthObj) {
+        const mb = new THREE.Box3().setFromObject(mouthObj);
+        const mp = new THREE.Group();
+        mp.position.set((mb.min.x + mb.max.x) * 0.5, mb.max.y - 0.0004, mb.max.z - 0.0012);
+        model.add(mp); mp.updateMatrixWorld(true); mp.attach(mouthObj);
+        if (tongueObj) {
+          const tc = new THREE.Box3().setFromObject(tongueObj).getCenter(new THREE.Vector3());
+          const tp = new THREE.Group(); tp.position.copy(tc);
+          model.add(tp); tp.updateMatrixWorld(true); tp.attach(tongueObj);
+          mp.attach(tp); rig.tonguePivot = tp;
+        }
+        headGroup.attach(mp);
+        rig.mouth = mp;
+
+        const sm = createMouthCreamSmudge(mb);
+        model.add(sm); sm.updateMatrixWorld(true); headGroup.attach(sm);
+        rig.mouthSmudge = sm;
+
+        const heldHolder = new THREE.Group();
+        heldHolder.position.set((mb.min.x + mb.max.x) * 0.5, mb.min.y - 0.0155, mb.max.z + 0.0072);
+        heldHolder.rotation.set(0.28, 0, 0);
+        model.add(heldHolder);
+        rig.heldTreatHolder = heldHolder;
+        rig.heldBasePos.copy(heldHolder.position);
+      }
+
+      const noseObj = findPart(model, 'Nose_PinkEmbroidered');
+      if (noseObj) {
+        const nc = new THREE.Box3().setFromObject(noseObj).getCenter(new THREE.Vector3());
+        const np = new THREE.Group(); np.position.copy(nc);
+        model.add(np); np.updateMatrixWorld(true); np.attach(noseObj); headGroup.attach(np);
+        rig.nose = np;
+      }
+
+      let eyeLPos = new THREE.Vector3(0.01, 0.08, 0.03), eyeRPos = new THREE.Vector3(-0.01, 0.08, 0.03);
+      for (const [k, pn] of [['eyeR', 'Eye_Right'], ['eyeL', 'Eye_Left']]) {
+        const eo = findPart(model, pn);
+        if (eo) {
+          const ec = new THREE.Box3().setFromObject(eo).getCenter(new THREE.Vector3());
+          if (k === 'eyeL') eyeLPos = ec.clone(); else eyeRPos = ec.clone();
+          const ep = new THREE.Group(); ep.position.copy(ec);
+          model.add(ep); ep.updateMatrixWorld(true); ep.attach(eo); headGroup.attach(ep);
+          rig[k] = ep;
+        }
+      }
+
+      // Attach unlockable 3D accessories directly to headGroup!
+      const accMap = createAccessories(headBox, eyeLPos, eyeRPos);
+      for (const [k, aObj] of Object.entries(accMap)) {
+        model.add(aObj); aObj.updateMatrixWorld(true); headGroup.attach(aObj);
+        rig.accessories[k] = aObj;
+      }
+      rig.head = headGroup;
+
+      // Arms + Fork
+      const armRObj = findPart(model, 'Arm_Right_GreyFur');
+      const handRObj = findPart(model, 'Hand_Right_Peach');
+      const forkObj = findPart(model, 'Fork_MiniatureSilver');
+      let plateForkClone = null;
+      if (armRObj) {
+        const ab = new THREE.Box3().setFromObject(armRObj);
+        const ap = new THREE.Group();
+        ap.position.set(ab.max.x - 0.004, ab.max.y - 0.006, (ab.min.z + ab.max.z) * 0.45);
+        model.add(ap); ap.updateMatrixWorld(true); ap.attach(armRObj);
+        if (handRObj) ap.attach(handRObj);
+        if (forkObj) {
+          forkObj.updateMatrixWorld(true);
+          const fb = new THREE.Box3().setFromObject(forkObj);
+          const pa = forkObj.geometry.attributes.position, v = new THREE.Vector3(), sum = new THREE.Vector3();
+          let cnt = 0;
+          for (let i = 0; i < pa.count; i++) {
+            v.fromBufferAttribute(pa, i).applyMatrix4(forkObj.matrixWorld);
+            if (v.y >= fb.max.y - 0.0045) { sum.add(v); cnt++; }
+          }
+          const tip = cnt > 0 ? sum.divideScalar(cnt) : fb.getCenter(new THREE.Vector3());
+
+          plateForkClone = forkObj.clone();
+          plateForkClone.geometry = forkObj.geometry.clone();
+          const fc = fb.getCenter(new THREE.Vector3());
+          plateForkClone.geometry.translate(-fc.x, -fc.y, -fc.z);
+          plateForkClone.position.set(0.022, 0.0055, 0.012);
+          plateForkClone.rotation.set(Math.PI * 0.5, 0.25, -0.85);
+          plateForkClone.visible = false;
+
+          ap.attach(forkObj);
+          rig.fork = forkObj;
+
+          const fbh = new THREE.Group();
+          fbh.position.copy(tip).add(new THREE.Vector3(0.001, -0.002, 0.0005));
+          model.add(fbh); fbh.updateMatrixWorld(true); ap.attach(fbh);
+          rig.forkBiteHolder = fbh;
+        }
+        rig.armR = ap;
+        rig.armRBase.copy(ap.position);
+      }
+
+      const armLObj = findPart(model, 'Arm_Left_GreyFur');
+      const handLObj = findPart(model, 'Hand_Left_Peach');
+      if (armLObj) {
+        const ab = new THREE.Box3().setFromObject(armLObj);
+        const ap = new THREE.Group();
+        ap.position.set(ab.min.x + 0.004, ab.max.y - 0.006, (ab.min.z + ab.max.z) * 0.45);
+        model.add(ap); ap.updateMatrixWorld(true); ap.attach(armLObj);
+        if (handLObj) ap.attach(handLObj);
+        rig.armL = ap;
+        rig.armLBase.copy(ap.position);
+      }
+
+      // Cozy Dessert Plate on Rug in front of Hamster
+      const plateGrp = new THREE.Group();
+      const platePts = [
+        new THREE.Vector2(0.0, 0.0005), new THREE.Vector2(0.024, 0.0005),
+        new THREE.Vector2(0.031, 0.0022), new THREE.Vector2(0.039, 0.0055),
+        new THREE.Vector2(0.040, 0.0064), new THREE.Vector2(0.038, 0.0070),
+        new THREE.Vector2(0.029, 0.0038), new THREE.Vector2(0.0, 0.0030),
+      ];
+      const pl = new THREE.Mesh(new THREE.LatheGeometry(platePts, 40), M.plate);
+      pl.castShadow = true; pl.receiveShadow = true;
+      const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.0006, 8, 40), M.gold);
+      rimRing.rotation.x = Math.PI / 2; rimRing.position.y = 0.0066;
+      const pHolder = new THREE.Group();
+      pHolder.position.set(-0.002, 0.014, -0.002);
+      plateGrp.add(pl, rimRing, pHolder);
+      if (plateForkClone) { plateGrp.add(plateForkClone); rig.plateFork = plateForkClone; }
+      plateGrp.position.set(-0.010, floorY + 0.003, totalBox.max.z + 0.028);
+      plateGrp.visible = false;
+      scene.add(plateGrp);
+      rig.plateGroup = plateGrp;
+      rig.plateTreatHolder = pHolder;
+
+      setDisplayedTreat('shortcake');
+      applyAccessory(state.accessory);
+    }
+
+    // =========================================================================
+    // 6. Activity State Machine (Idle / Eat / Pet / Wheel / Talk / Sleep / MiniGame)
+    // =========================================================================
+    let activity = 'idle'; // 'idle' | 'eat' | 'wheel' | 'talk' | 'mic' | 'sleep' | 'minigame'
+    let activityUntil = 0;
+    let activeTreat = TREATS[0];
+    let petMode = false;
+    let petRubEnergy = 0; // decays gently; > 0 means currently being petted!
+    let petWipeProgress = 0;
+    let smoothOpen = 0.22;
+    let smoothPuff = 0.0;
+    let nextBlinkAt = performance.now() + 2600;
+    let lastSoundAt = 0;
+    let lastCrumbAt = 0;
+    let lastZzzAt = 0;
+    let wheelSpeed = 0;
+
+    // Optional mic lip-sync
+    let micCtx = null, micAnalyser = null, micData = null, micStream = null;
+    function stopMic() {
+      if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+      if (micCtx) { micCtx.close().catch(() => {}); micCtx = null; }
+      micAnalyser = null; micData = null;
+    }
+    async function startMicActivity() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        say('マイクは使えないみたい…おしゃべりするね！');
+        activity = 'talk'; activityUntil = performance.now() + 6500;
+        return;
+      }
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        micCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = micCtx.createMediaStreamSource(micStream);
+        micAnalyser = micCtx.createAnalyser(); micAnalyser.fftSize = 256;
+        src.connect(micAnalyser);
+        micData = new Uint8Array(micAnalyser.fftSize);
+        activity = 'mic';
+        activityUntil = Infinity;
+        say('🎤 話しかけてみて！まねして口パクするよ！', 3400);
+      } catch {
+        say('マイクなしで元気におしゃべりするね！');
+        activity = 'talk'; activityUntil = performance.now() + 6500;
+      }
+    }
+
+    function startFeeding(treat) {
+      if (activity === 'sleep') wakeUp();
+      if (treat.cost > 0 && state.coins < treat.cost) {
+        say(`🪙 コインがたりないよ！（ミニゲームやなでなでで貯めよう）`);
+        playTone(220, 0.14, 'sine', 0.06);
+        return;
+      }
+      if (treat.cost > 0) state.coins -= treat.cost;
+      activeTreat = treat;
+      setDisplayedTreat(treat.id);
+      activity = 'eat';
+      activityUntil = performance.now() + 5400;
+
+      state.hunger = Math.min(100, state.hunger + treat.hunger);
+      state.mood = Math.min(100, state.mood + treat.mood);
+      if (treat.cream) state.hasCream = true;
+
+      const styleLabel = state.eatStyle === 'hamster' ? 'ハムスター食い' : 'フォーク食べ';
+      say(state.eatStyle === 'hamster' ? `${treat.emoji} ハムハムハム…おいし〜！！` : `${treat.emoji} フォークであ〜ん！もぐもぐ…`, 3200);
+      addDiary(`${treat.emoji} ${treat.name}を${styleLabel}でペロリ！`);
+      playChime([523, 659, 784], 0.06);
+      gainBond(12, treat.cost === 0 ? 5 : 10);
+      closeTray();
+    }
+
+    function startWheelPlay() {
+      if (activity === 'sleep') wakeUp();
+      if (state.energy < 15) {
+        say('💤 ねむくて走れないかも…すこしお昼寝させて〜');
+        return;
+      }
+      activity = 'wheel';
+      activityUntil = performance.now() + 5200;
+      state.energy = Math.max(0, state.energy - 14);
+      state.mood = Math.min(100, state.mood + 22);
+      state.hunger = Math.max(5, state.hunger - 6);
+      say('🎡 カラカラカラ〜！たのしい〜！！', 3000);
+      addDiary('🎡 まわし車で元気いっぱいに走った！');
+      playChime([440, 554, 659, 880], 0.06);
+      spawnBurstFX('🎵', 5);
+      gainBond(14, 12);
+      closeTray();
+    }
+
+    function wakeUp() {
+      activity = 'idle';
+      applyRoomAtmosphere(false);
+      document.querySelector('[data-tab="sleep"]')?.classList.remove('active');
+      say('☀️ ふわぁ〜よく寝たよ！');
+      playChime([440, 587, 659], 0.08);
+    }
+
+    // ---------- 12-Second Falling Treat Catch Mini-Game! ----------
+    let mgActive = false, mgScore = 0, mgEndAt = 0, mgSpawnTimer = null, mgTickTimer = null;
+    const mgHud = document.getElementById('minigame-hud');
+    const mgTimeEl = document.getElementById('mg-time');
+    const mgScoreEl = document.getElementById('mg-score');
+    const fallingTreats = [];
+
+    function startMiniGame() {
+      if (activity === 'sleep') wakeUp();
+      closeTray();
+      setPetMode(false);
+      mgActive = true;
+      mgScore = 0;
+      mgEndAt = performance.now() + 12000;
+      activity = 'minigame';
+      activityUntil = mgEndAt;
+      mgHud.classList.add('show');
+      mgScoreEl.textContent = '🍓 0コ';
+      say('🍓 降ってくるおやつをタップして食べさせて！', 2200);
+      playChime([523, 659, 784], 0.06);
+
+      mgSpawnTimer = setInterval(() => {
+        if (!mgActive) return;
+        const icons = ['🍓', '🌻', '🍰', '🍪'];
+        const emoji = icons[Math.floor(Math.random() * icons.length)];
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'catch-treat';
+        el.textContent = emoji;
+        const item = {
+          el,
+          x: 16 + Math.random() * 68,
+          y: 16,
+          vy: 24 + Math.random() * 14,
+          sway: Math.random() * 6,
+          caught: false,
+        };
+        el.style.left = item.x + '%';
+        el.style.top = item.y + '%';
+        el.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          if (item.caught || !mgActive) return;
+          item.caught = true;
+          el.remove();
+          mgScore++;
+          mgScoreEl.textContent = `🍓 ${mgScore}コ`;
+          smoothOpen = 0.98;
+          smoothPuff = Math.min(1.0, smoothPuff + 0.28);
+          playTone(620 + mgScore * 28, 0.09, 'triangle', 0.08);
+          spawnFX('❤️', item.x, item.y);
+          if (rig.mouth) {
+            rig.mouth.getWorldPosition(rig.mouthWorld);
+            spawnCrumbs(rig.mouthWorld);
+          }
+        });
+        fxLayer.appendChild(el);
+        fallingTreats.push(item);
+      }, 680);
+    }
+
+    function finishMiniGame() {
+      mgActive = false;
+      clearInterval(mgSpawnTimer);
+      for (const f of fallingTreats) f.el.remove();
+      fallingTreats.length = 0;
+      mgHud.classList.remove('show');
+      activity = 'idle';
+      const rewardCoins = 8 + mgScore * 4;
+      state.hunger = Math.min(100, state.hunger + Math.min(25, mgScore * 2));
+      state.mood = Math.min(100, state.mood + 20);
+      state.energy = Math.max(0, state.energy - 10);
+      if (mgScore >= 3) state.hasCream = true;
+      say(`🎉 ${mgScore}コもキャッチ！🪙+${rewardCoins}コインもらったよ！`, 3400);
+      addDiary(`🍓 おやつキャッチで${mgScore}コ食べて🪙${rewardCoins}ゲット！`);
+      playChime([523, 659, 784, 1046], 0.07);
+      spawnBurstFX('🌟', 6);
+      gainBond(10 + mgScore * 2, rewardCoins);
+    }
+
+    // =========================================================================
+    // 7. Interactive Direct Petting & Cream Wiping on the 3D Hamster!
+    // =========================================================================
+    const petBanner = document.getElementById('pet-banner');
+    const petBannerText = document.getElementById('pet-banner-text');
+    const raycaster = new THREE.Raycaster();
+    let isRubbing = false, lastRubPt = null, petRewardAccum = 0;
+
+    function setPetMode(on) {
+      petMode = on;
+      controls.enabled = !on;
+      petBanner.classList.toggle('show', on);
+      document.querySelector('[data-tab="pet"]')?.classList.toggle('active', on);
+      if (on) {
+        closeTray();
+        if (activity === 'sleep') wakeUp();
+        petBannerText.textContent = state.hasCream
+          ? '✋ ほっぺをなでてクリームをふいてあげよう！'
+          : '✋ あたまやほっぺをやさしくなでてね！';
+        say(state.hasCream ? 'ほっぺにクリームついてるかも…ふきふきして〜！' : 'なでてなでて〜！', 2400);
+      }
+    }
+
+    document.getElementById('pet-done').addEventListener('click', () => setPetMode(false));
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      ensureAudio();
+      if (!petMode || !loadedModel) return;
+      isRubbing = true;
+      lastRubPt = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!petMode || !isRubbing || !loadedModel) return;
+      const dist = lastRubPt ? Math.hypot(e.clientX - lastRubPt.x, e.clientY - lastRubPt.y) : 0;
+      lastRubPt = { x: e.clientX, y: e.clientY };
+      if (dist < 4) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      if (raycaster.intersectObject(loadedModel, true).length === 0) return;
+
+      petRubEnergy = Math.min(1.0, petRubEnergy + 0.16);
+      petRewardAccum += dist;
+
+      // Wiping cream off cheeks!
+      if (state.hasCream) {
+        petWipeProgress += dist;
+        if (petWipeProgress > 140) {
+          state.hasCream = false;
+          petWipeProgress = 0;
+          petBannerText.textContent = '✨ きれいになった！もっとなでなでしてね';
+          say('✨ ほっぺのクリームきれいになった〜！ありがとう！', 3000);
+          addDiary('✨ ほっぺのクリームをふきふきしてもらった！');
+          playChime([587, 740, 880, 1174], 0.06);
+          spawnBurstFX('✨', 6);
+          gainBond(12, 8);
+        }
+      }
+
+      if (petRewardAccum > 95) {
+        petRewardAccum = 0;
+        state.mood = Math.min(100, state.mood + 5);
+        playTone(680 + Math.random() * 180, 0.08, 'sine', 0.05);
+        spawnFX('💖', (e.clientX / window.innerWidth) * 100, (e.clientY / window.innerHeight) * 100);
+        gainBond(4, 2);
+      }
+    });
+
+    window.addEventListener('pointerup', () => { isRubbing = false; lastRubPt = null; });
+    window.addEventListener('pointercancel', () => { isRubbing = false; lastRubPt = null; });
+
+    // =========================================================================
+    // 8. UI Rendering (HUD, Bottom Dock, Contextual Trays, Diary)
+    // =========================================================================
+    function updateHUD() {
+      const title = TITLES[Math.min(TITLES.length - 1, state.level - 1)];
+      document.getElementById('hud-lv').textContent = `⭐ Lv.${state.level}`;
+      document.getElementById('hud-title').textContent = title;
+      document.getElementById('hud-coins').textContent = `🪙 ${state.coins}`;
+      document.getElementById('val-hunger').textContent = Math.round(state.hunger);
+      document.getElementById('val-mood').textContent = Math.round(state.mood);
+      document.getElementById('val-energy').textContent = Math.round(state.energy);
+      document.getElementById('bar-hunger').style.width = `${state.hunger}%`;
+      document.getElementById('bar-mood').style.width = `${state.mood}%`;
+      document.getElementById('bar-energy').style.width = `${state.energy}%`;
+      document.getElementById('exp-readout').textContent = `${state.exp}/${expNeeded(state.level)}`;
+      document.getElementById('btn-sfx').textContent = state.sfx ? '🔊' : '🔇';
+    }
+
+    function renderDiary() {
+      const ul = document.getElementById('diary-list');
+      ul.innerHTML = state.diary.map((item) => `<li>${item}</li>`).join('');
+    }
+
+    const trayEl = document.getElementById('tray');
+    let openTab = null;
+
+    function closeTray() {
+      openTab = null;
+      trayEl.classList.remove('open');
+      document.querySelectorAll('#main-dock .dock-btn').forEach((b) => {
+        if (b.dataset.tab !== 'pet' && b.dataset.tab !== 'sleep') b.classList.remove('active');
+      });
+    }
+
+    function openTrayFor(tab) {
+      if (openTab === tab) { closeTray(); return; }
+      setPetMode(false);
+      openTab = tab;
+      document.querySelectorAll('#main-dock .dock-btn').forEach((b) => {
+        if (b.dataset.tab !== 'sleep') b.classList.toggle('active', b.dataset.tab === tab);
+      });
+
+      if (tab === 'feed') {
+        trayEl.innerHTML = `
+          <div class="tray-head">
+            <span class="tray-title">🍰 おやつをえらんでね</span>
+            <button type="button" class="tray-close" id="tray-close">閉じる</button>
+          </div>
+          <div class="eat-style-row">
+            <button type="button" class="seg-btn ${state.eatStyle === 'hamster' ? 'active' : ''}" data-style="hamster">🐹 ハムスター食い</button>
+            <button type="button" class="seg-btn ${state.eatStyle === 'fork' ? 'active' : ''}" data-style="fork">🍴 フォーク食べ</button>
+          </div>
+          <div class="tray-grid">
+            ${TREATS.map((tr) => `
+              <button type="button" class="tray-card" data-treat="${tr.id}">
+                <span class="tray-emoji">${tr.emoji}</span>
+                <div><div class="tray-name">${tr.name}</div><div class="tray-sub">${tr.desc}</div></div>
+              </button>
+            `).join('')}
+          </div>`;
+        trayEl.querySelectorAll('[data-style]').forEach((b) => b.addEventListener('click', () => {
+          state.eatStyle = b.dataset.style;
+          saveState();
+          openTab = null; openTrayFor('feed');
+        }));
+        trayEl.querySelectorAll('[data-treat]').forEach((b) => b.addEventListener('click', () => {
+          const tr = TREATS.find((x) => x.id === b.dataset.treat);
+          if (tr) startFeeding(tr);
+        }));
+      } else if (tab === 'play') {
+        trayEl.innerHTML = `
+          <div class="tray-head">
+            <span class="tray-title">🎾 なにして遊ぶ？</span>
+            <button type="button" class="tray-close" id="tray-close">閉じる</button>
+          </div>
+          <div class="tray-grid">
+            <button type="button" class="tray-card" id="act-catch">
+              <span class="tray-emoji">🍓</span>
+              <div><div class="tray-name">おやつキャッチ</div><div class="tray-sub">12秒ミニゲーム・🪙稼げる!</div></div>
+            </button>
+            <button type="button" class="tray-card" id="act-wheel">
+              <span class="tray-emoji">🎡</span>
+              <div><div class="tray-name">まわし車ラン</div><div class="tray-sub">カラカラ走る・🪙+12</div></div>
+            </button>
+            <button type="button" class="tray-card" id="act-talk">
+              <span class="tray-emoji">💬</span>
+              <div><div class="tray-name">おしゃべり</div><div class="tray-sub">ごきげんに口パク！</div></div>
+            </button>
+            <button type="button" class="tray-card" id="act-mic">
+              <span class="tray-emoji">🎤</span>
+              <div><div class="tray-name">声まね口パク</div><div class="tray-sub">マイクで連動！</div></div>
+            </button>
+          </div>`;
+        document.getElementById('act-catch').addEventListener('click', startMiniGame);
+        document.getElementById('act-wheel').addEventListener('click', startWheelPlay);
+        document.getElementById('act-talk').addEventListener('click', () => {
+          if (activity === 'sleep') wakeUp();
+          activity = 'talk'; activityUntil = performance.now() + 5500;
+          state.mood = Math.min(100, state.mood + 10);
+          say('🎵 きょうもいっしょでうれしいな〜！', 3000);
+          playChime([523, 587, 659], 0.07);
+          gainBond(6, 3);
+          closeTray();
+        });
+        document.getElementById('act-mic').addEventListener('click', () => { closeTray(); startMicActivity(); });
+      } else if (tab === 'dress') {
+        trayEl.innerHTML = `
+          <div class="tray-head">
+            <span class="tray-title">🎀 おしゃれ・きせかえ（所持 🪙${state.coins}）</span>
+            <button type="button" class="tray-close" id="tray-close">閉じる</button>
+          </div>
+          <div class="tray-grid">
+            ${ACCESSORIES.map((a) => {
+              const owned = state.ownedAcc.includes(a.id);
+              const eq = state.accessory === a.id;
+              return `
+                <button type="button" class="tray-card ${eq ? 'selected' : ''}" data-acc="${a.id}">
+                  <span class="tray-emoji">${a.emoji}</span>
+                  <div>
+                    <div class="tray-name">${a.name}</div>
+                    <div class="tray-sub">${eq ? 'そうび中' : (owned ? 'タップで着ける' : `🪙 ${a.cost} でゲット`)}</div>
+                  </div>
+                </button>`;
+            }).join('')}
+          </div>`;
+        trayEl.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => {
+          const item = ACCESSORIES.find((x) => x.id === b.dataset.acc);
+          if (!item) return;
+          if (!state.ownedAcc.includes(item.id)) {
+            if (state.coins < item.cost) {
+              say(`🪙 コインがあと${item.cost - state.coins}たりないよ！`);
+              playTone(220, 0.12, 'sine', 0.06);
+              return;
+            }
+            state.coins -= item.cost;
+            state.ownedAcc.push(item.id);
+            addDiary(`${item.emoji} 「${item.name}」を手に入れた！`);
+            spawnBurstFX('✨', 5);
+          }
+          state.accessory = item.id;
+          applyAccessory(item.id);
+          playChime([587, 784, 987], 0.06);
+          say(item.id === 'none' ? 'いつもの羊フードに戻したよ！' : `${item.emoji} ${item.name}、にあうかな〜？`);
+          updateHUD();
+          saveState();
+          openTab = null; openTrayFor('dress');
+        }));
+      }
+
+      trayEl.querySelector('#tray-close')?.addEventListener('click', closeTray);
+      trayEl.classList.add('open');
+    }
+
+    document.getElementById('main-dock').addEventListener('click', (e) => {
+      ensureAudio();
+      const btn = e.target.closest('.dock-btn');
+      if (!btn || mgActive) return;
+      const tab = btn.dataset.tab;
+      if (activity === 'mic') { stopMic(); activity = 'idle'; }
+      if (tab === 'pet') {
+        setPetMode(!petMode);
+      } else if (tab === 'sleep') {
+        closeTray();
+        setPetMode(false);
+        if (activity === 'sleep') {
+          wakeUp();
+        } else {
+          activity = 'sleep';
+          activityUntil = Infinity;
+          applyRoomAtmosphere(true);
+          btn.classList.add('active');
+          say('💤 おやすみなさい…すやすや…', 2600);
+          addDiary('💤 ふかふかおへやでお昼寝した');
+          playChime([523, 440, 392], 0.11);
+        }
+      } else {
+        openTrayFor(tab);
+      }
+    });
+
+    document.getElementById('btn-sfx').addEventListener('click', () => {
+      state.sfx = !state.sfx;
+      updateHUD(); saveState();
+      if (state.sfx) playTone(660, 0.08, 'triangle', 0.07);
+    });
+
+    document.getElementById('time-group').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-time]');
+      if (!btn) return;
+      state.timePref = btn.dataset.time;
+      document.querySelectorAll('#time-group button').forEach((b) => b.classList.toggle('active', b === btn));
+      applyRoomAtmosphere(activity === 'sleep');
+      saveState();
+    });
+
+    function resetCamera() {
+      const aspect = window.innerWidth / window.innerHeight;
+      const dist = aspect < 0.85 ? 0.50 : 0.36;
+      camera.position.set(0.025, 0.148, dist);
+      controls.target.set(0, 0.068, -0.015);
+      controls.update();
+    }
+    document.getElementById('btn-reset-cam').addEventListener('click', resetCamera);
+
+    // Gentle live life-tick every 8 seconds (recovery while sleeping, cozy idle remarks)
+    setInterval(() => {
+      if (activity === 'sleep') {
+        state.energy = Math.min(100, state.energy + 6);
+        state.mood = Math.min(100, state.mood + 2);
+      } else if (activity === 'idle') {
+        state.hunger = Math.max(10, state.hunger - 0.5);
+        state.mood = Math.max(15, state.mood - 0.3);
+        if (Math.random() < 0.28 && !speechEl.classList.contains('show')) {
+          if (state.hunger < 35) say('🍰 おなかぺこぺこ…なにか食べたいな〜');
+          else if (state.energy < 30) say('💤 ちょっとねむくなってきちゃった…');
+          else if (state.hasCream) say('🤍 ほっぺにクリームついてない？');
+          else {
+            const lines = ['🐹 きょうもぽかぽかだね〜', '🍓 ショートケーキたべたいな', '🎡 まわし車で遊びたい気分！', '✋ なでなでしてくれたら嬉しいな'];
+            say(lines[Math.floor(Math.random() * lines.length)]);
+          }
+        }
+      }
+      updateHUD();
+      saveState();
+    }, 8000);
+
+    // =========================================================================
+    // 9. Real-Time 3D Animation Loop
+    // =========================================================================
+    let lastMs = performance.now();
+    function updateAnimation(nowMs) {
+      if (!rig.root || !rig.head || !rig.mouth) return;
+      const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
+      lastMs = nowMs;
+      const t = nowMs * 0.001;
+
+      if (activity !== 'idle' && activity !== 'sleep' && activity !== 'mic' && activity !== 'minigame' && nowMs > activityUntil) {
+        activity = 'idle';
+      }
+
+      // Mini-game tick
+      if (mgActive) {
+        const rem = Math.max(0, (mgEndAt - nowMs) / 1000);
+        mgTimeEl.textContent = `⏱ ${Math.ceil(rem)}秒`;
+        for (let i = fallingTreats.length - 1; i >= 0; i--) {
+          const f = fallingTreats[i];
+          if (f.caught) continue;
+          f.y += f.vy * dt;
+          f.x += Math.sin(t * 4 + f.sway) * 8 * dt;
+          f.el.style.top = f.y + '%';
+          f.el.style.left = f.x + '%';
+          if (f.y > 88) { f.el.remove(); fallingTreats.splice(i, 1); }
+        }
+        if (rem <= 0) finishMiniGame();
+      }
+
+      let targetOpen = 0.22;
+      let targetPuff = 0.0;
+      let headPitch = 0, headRoll = 0, headYaw = 0;
+      let bodyX = rig.basePos.x, bodyY = rig.basePos.y, bodyZ = rig.basePos.z, bodyRotY = 0;
+      let armRX = 0, armRY = 0, armRZ = 0;
+      let armLX = 0, armLY = 0, armLZ = 0;
+      let hug = 0, squint = 0, noseTwitch = 0;
+      let showPlate = false, showHeld = false, showFork = true, showPlateFork = false, showForkBite = false;
+      let heldScale = 1.0, heldJigY = 0, heldTilt = 0;
+
+      petRubEnergy = Math.max(0, petRubEnergy - dt * 1.4);
+
+      if (petRubEnergy > 0.04) {
+        // Pure bliss while being petted!
+        squint = 0.85 * Math.min(1, petRubEnergy * 1.6);
+        headRoll = 0.14 * Math.sin(t * 7.5) * petRubEnergy;
+        headPitch = -0.07 * petRubEnergy;
+        targetOpen = 0.42 * petRubEnergy;
+        armRZ = -0.22 * petRubEnergy;
+        armLZ = 0.22 * petRubEnergy;
+        bodyY += 0.0020 * Math.abs(Math.sin(t * 7.5)) * petRubEnergy;
+      } else if (activity === 'eat') {
+        showPlate = true;
+        if (state.eatStyle === 'hamster') {
+          hug = 1.0; showHeld = true; showFork = false; showPlateFork = true;
+          const cyc = ((nowMs % 3200) / 3200);
+          const holdRX = -0.34, holdRY = 0.76, holdRZ = -0.28;
+          const holdLX = -0.42, holdLY = -0.80, holdLZ = 0.30;
+          if (cyc < 0.72) {
+            const fast = Math.sin(t * 42) * 0.5 + 0.5;
+            targetOpen = 0.08 + 0.55 * fast;
+            targetPuff = 0.25 + (cyc / 0.72) * 0.75;
+            const alt = Math.sin(t * 28);
+            armRX = holdRX + 0.07 * alt; armRY = holdRY + 0.05 * Math.cos(t * 21); armRZ = holdRZ;
+            armLX = holdLX - 0.07 * alt; armLY = holdLY - 0.05 * Math.cos(t * 21); armLZ = holdLZ;
+            headPitch = 0.13 + 0.04 * fast;
+            headRoll = 0.04 * Math.sin(t * 8);
+            noseTwitch = Math.sin(t * 44);
+            heldScale = 1.0 - 0.25 * (cyc / 0.72);
+            heldJigY = 0.0012 * fast; heldTilt = 0.12 * alt;
+            squint = 0.28;
+            if (nowMs - lastSoundAt > 150) { lastSoundAt = nowMs; playNibbleTick(); }
+            if (nowMs - lastCrumbAt > 420) {
+              lastCrumbAt = nowMs;
+              rig.mouth.getWorldPosition(rig.mouthWorld);
+              spawnCrumbs(rig.mouthWorld);
+            }
+          } else {
+            // Stuffed-cheek innocent look-up & gulp!
+            targetOpen = 0.14; targetPuff = 1.0;
+            armRX = holdRX + 0.05; armRY = holdRY; armRZ = holdRZ;
+            armLX = holdLX + 0.05; armLY = holdLY; armLZ = holdLZ;
+            headPitch = -0.04; headRoll = 0.09;
+            heldScale = 0.75;
+          }
+        } else {
+          // Polite silver fork eating!
+          const cyc = ((nowMs % 3400) / 3400);
+          if (cyc < 0.25) {
+            const s = Math.sin((cyc / 0.25) * Math.PI);
+            armRX = 0.50 * s; armRY = 0.24 * s; armRZ = -0.08 * s;
+            headPitch = 0.10 * s;
+            showForkBite = cyc > 0.12;
+          } else if (cyc < 0.56) {
+            const u = (cyc - 0.25) / 0.31;
+            const lift = Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.5);
+            armRX = 0.18 * lift; armRY = 0.62 * lift; armRZ = -0.34 * lift;
+            headPitch = -0.09 * lift;
+            targetOpen = 0.15 + 0.85 * lift;
+            showForkBite = true;
+          } else {
+            const cp = (cyc - 0.56) / 0.44;
+            const chew = Math.sin(cp * Math.PI * 8) * 0.5 + 0.5;
+            targetOpen = 0.08 + 0.50 * chew;
+            targetPuff = 0.45 * Math.sin(cp * Math.PI);
+            headPitch = 0.04 * chew; headRoll = 0.06 * Math.sin(cp * Math.PI * 4);
+            bodyY += 0.0018 * chew;
+            squint = 0.35 * Math.sin(cp * Math.PI);
+            if (nowMs - lastCrumbAt > 700) {
+              lastCrumbAt = nowMs;
+              rig.mouth.getWorldPosition(rig.mouthWorld);
+              spawnCrumbs(rig.mouthWorld);
+            }
+          }
+        }
+      } else if (activity === 'wheel') {
+        wheelSpeed = 12.0;
+        const hop = Math.abs(Math.sin(t * 14));
+        bodyX = rig.basePos.x - 0.032;
+        bodyY = rig.basePos.y + 0.009 * hop;
+        bodyRotY = -0.35;
+        headPitch = -0.06 * hop;
+        headRoll = 0.08 * Math.sin(t * 7);
+        armRX = -0.45 * Math.sin(t * 14);
+        armLX =  0.45 * Math.sin(t * 14);
+        targetOpen = 0.55;
+        squint = 0.35;
+      } else if (activity === 'sleep') {
+        // Snuggled down softly breathing with Zzz
+        bodyX = rig.basePos.x + 0.062;
+        bodyY = rig.basePos.y + 0.008 + 0.0015 * Math.sin(t * 1.6);
+        bodyZ = rig.basePos.z - 0.018;
+        bodyRotY = -0.25;
+        headPitch = 0.14 + 0.03 * Math.sin(t * 1.6);
+        headRoll = 0.12;
+        targetOpen = 0.12 + 0.06 * (Math.sin(t * 1.6) * 0.5 + 0.5);
+        squint = 1.0; // Eyes closed peacefully!
+        if (nowMs - lastZzzAt > 1800) {
+          lastZzzAt = nowMs;
+          spawnFX('💤', 62 + Math.random() * 8, 34);
+        }
+      } else if (activity === 'talk') {
+        const syl = Math.pow((Math.sin(t * 10.5) * 0.5 + 0.5) * 0.6 + (Math.sin(t * 6.2 + 1) * 0.5 + 0.5) * 0.4, 1.1);
+        targetOpen = 0.08 + 0.88 * syl;
+        headPitch = -0.05 * targetOpen;
+        headRoll = 0.07 * Math.sin(t * 2.4);
+        bodyY += 0.0018 * Math.abs(Math.sin(t * 4.5));
+        armLZ = 0.25 * Math.sin(t * 5);
+      } else if (activity === 'mic' && micAnalyser && micData) {
+        micAnalyser.getByteTimeDomainData(micData);
+        let sum = 0;
+        for (let i = 0; i < micData.length; i++) { const v = (micData[i] - 128) / 128; sum += v * v; }
+        const vol = Math.min(1, Math.max(0, (Math.sqrt(sum / micData.length) - 0.018) * 7.5));
+        targetOpen = 0.06 + vol * 0.94;
+        headPitch = -0.08 * vol;
+        headRoll = 0.05 * Math.sin(t * 2);
+      } else if (activity === 'minigame') {
+        // Excitedly looking up waiting for falling treats!
+        headPitch = -0.14;
+        headRoll = 0.08 * Math.sin(t * 4.5);
+        bodyY += 0.0025 * Math.abs(Math.sin(t * 6.0));
+        armRX = -0.25; armRZ = -0.25; armLX = -0.25; armLZ = 0.25;
+        targetOpen = 0.35 + 0.25 * Math.sin(t * 6.0);
+      } else {
+        // Cozy living room idle breathing + curious glances around!
+        bodyY += 0.0010 * Math.sin(t * 2.1);
+        headYaw = 0.14 * Math.sin(t * 0.55);
+        headRoll = 0.045 * Math.sin(t * 0.85);
+        headPitch = 0.03 * Math.sin(t * 1.1);
+        targetOpen = state.hunger < 35 ? 0.45 : 0.24;
+      }
+
+      // Smoothly spin down exercise wheel
+      wheelSpeed *= Math.pow(0.08, dt);
+      if (roomRefs.wheelRim) roomRefs.wheelRim.rotation.z -= wheelSpeed * dt;
+
+      // Smooth interpolation
+      const openAlpha = (activity === 'eat' && state.eatStyle === 'hamster') ? 0.58 : 0.24;
+      smoothOpen += (targetOpen - smoothOpen) * openAlpha;
+      smoothPuff += (targetPuff - smoothPuff) * 0.12;
+
+      // Smooth body position transition (e.g. moving onto cushion bed or near wheel!)
+      rig.root.position.lerp(new THREE.Vector3(bodyX, bodyY, bodyZ), 0.12);
+      rig.root.rotation.y += (bodyRotY - rig.root.rotation.y) * 0.12;
+
+      // Mouth & Tongue
+      rig.mouth.scale.set(0.84 + smoothOpen * 0.36, 0.14 + smoothOpen * 1.45, 0.85 + smoothOpen * 0.36);
+      if (rig.tonguePivot) {
+        const tv = Math.max(0, (smoothOpen - 0.24) / 0.76);
+        rig.tonguePivot.visible = tv > 0.02;
+        rig.tonguePivot.scale.set(0.75 + 0.30 * tv, 0.55 + 0.55 * tv, 0.85 + 0.20 * tv);
+      }
+
+      // Nose & Head + Stuffed Cheek Pouches
+      if (rig.nose) rig.nose.rotation.x = -0.08 * smoothOpen + 0.10 * noseTwitch;
+      rig.head.rotation.x += (headPitch - rig.head.rotation.x) * 0.2;
+      rig.head.rotation.y += (headYaw - rig.head.rotation.y) * 0.15;
+      rig.head.rotation.z += (headRoll - rig.head.rotation.z) * 0.2;
+      rig.head.scale.set(1 + 0.13 * smoothPuff, 1 - 0.03 * smoothPuff, 1 + 0.06 * smoothPuff);
+
+      // Arms + Props
+      if (rig.armR) {
+        rig.armR.rotation.set(armRX, armRY, armRZ);
+        rig.armR.position.set(rig.armRBase.x + 0.0095 * hug, rig.armRBase.y + 0.002 * hug, rig.armRBase.z + 0.0095 * hug);
+      }
+      if (rig.armL) {
+        rig.armL.rotation.set(armLX, armLY, armLZ);
+        rig.armL.position.set(rig.armLBase.x - 0.0095 * hug, rig.armLBase.y + 0.0035 * hug, rig.armLBase.z + 0.0095 * hug);
+      }
+      if (rig.mouthSmudge) rig.mouthSmudge.visible = state.hasCream;
+      if (rig.plateGroup) rig.plateGroup.visible = showPlate;
+      if (rig.fork) rig.fork.visible = showFork;
+      if (rig.plateFork) rig.plateFork.visible = showPlateFork;
+      if (rig.forkBiteHolder) rig.forkBiteHolder.visible = showForkBite;
+      if (rig.heldTreatHolder) {
+        rig.heldTreatHolder.visible = showHeld;
+        rig.heldTreatHolder.scale.set(heldScale * 1.15, heldScale, heldScale);
+        rig.heldTreatHolder.position.set(rig.heldBasePos.x, rig.heldBasePos.y + heldJigY, rig.heldBasePos.z);
+        rig.heldTreatHolder.rotation.set(0.28, heldTilt, heldTilt * 0.4);
+      }
+
+      // Eyes (blinking / happy squint / sleeping closed)
+      let eyeScaleY = 1.0 - 0.86 * squint;
+      if (squint < 0.8) {
+        const be = nowMs - nextBlinkAt;
+        if (be >= 0 && be < 160) eyeScaleY = Math.min(eyeScaleY, 1.0 - 0.86 * Math.sin((be / 160) * Math.PI));
+        else if (be >= 160) nextBlinkAt = nowMs + 2400 + Math.random() * 2500;
+      }
+      if (rig.eyeL) rig.eyeL.scale.y = Math.max(0.12, eyeScaleY);
+      if (rig.eyeR) rig.eyeR.scale.y = Math.max(0.12, eyeScaleY);
+
+      // Update crumb particles
+      for (const p of crumbs) {
+        if (p.life <= 0) continue;
+        p.life -= dt;
+        if (p.life <= 0) { p.mesh.visible = false; continue; }
+        p.vy -= 0.24 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y = Math.max(floorY + 0.002, p.mesh.position.y + p.vy * dt);
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.rotation.x += 6 * dt;
+        p.mesh.scale.setScalar(Math.min(1, p.life * 3));
+      }
+    }
+
+    // Load GLB model
+    const loader = new GLTFLoader();
+    loader.load(
+      './models/sheep_hamster_plushie.glb?v=3',
+      (gltf) => {
+        loadedModel = gltf.scene;
+        loadedModel.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true; o.receiveShadow = true;
+            if (o.material && o.material.normalMap) o.material.normalScale.set(1.2, 1.2);
+          }
+        });
+        loadedModel.position.set(0, 0.003, 0);
+        scene.add(loadedModel);
+
+        buildRig(loadedModel);
+        updateHUD();
+        renderDiary();
+        applyRoomAtmosphere(false);
+        resetCamera();
+
+        document.getElementById('prog-fill').style.width = '100%';
+        document.getElementById('prog-text').textContent = '100%';
+        document.getElementById('loader').classList.add('hidden');
+        say(state.hasCream ? '🍰 ほっぺにクリームついてるよ〜！なでて拭いてね！' : '🐹 おかえり〜！きょうは何してあそぶ？', 3400);
+
+        // Automated verification helper
+        window.__gameTest = (action) => {
+          if (action === 'eat') startFeeding(TREATS[0]);
+          else if (action === 'sleep') {
+            activity = 'sleep'; applyRoomAtmosphere(true);
+            document.querySelector('[data-tab="sleep"]')?.classList.add('active');
+          } else if (action === 'crown') {
+            state.accessory = 'crown'; applyAccessory('crown');
+          } else if (action === 'tray_feed') {
+            openTrayFor('feed');
+          }
+          updateAnimation(performance.now());
+          renderer.render(scene, camera);
+        };
+        window.__gameReady = true;
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+          document.getElementById('prog-fill').style.width = pct + '%';
+          document.getElementById('prog-text').textContent = pct + '%';
+        }
+      },
+      (err) => { document.getElementById('prog-text').textContent = '読み込みエラー: ' + String(err); }
+    );
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function loop(now) {
+      requestAnimationFrame(loop);
+      updateAnimation(now || performance.now());
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
