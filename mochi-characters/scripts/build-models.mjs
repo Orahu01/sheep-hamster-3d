@@ -1089,7 +1089,7 @@ function buildBrowGeom(frame, side, cfg) {
 function buildCheekBlushGeom(frame, cfg) {
   const rx = cfg.blushRx ?? 0.056;
   const ry = cfg.blushRy ?? 0.032;
-  const rz = 0.012;
+  const rz = 0.0075;
   const pad = createEllipsoid(rx, ry, rz, 14, 10);
   const nV = pad.positions.length / 3;
   const basePos = new Float32Array(pad.positions.length);
@@ -1105,14 +1105,15 @@ function buildCheekBlushGeom(frame, cfg) {
   for (let i = 0; i < nV; i++) {
     const o = i * 3;
     const sx = pad.positions[o], sy = pad.positions[o + 1], sz = pad.positions[o + 2];
-    const base = frameToWorld(frame, sx, sy, 0.002 + sz);
+    const hugZ = -(sx * sx + sy * sy) * 0.9;
+    const base = frameToWorld(frame, sx, sy, 0.0005 + sz + hugZ);
     basePos[o] = base[0];
     basePos[o + 1] = base[1];
     basePos[o + 2] = base[2];
 
     // Happy: rises & expands warmly
     {
-      const p = frameToWorld(frame, sx * 1.18, sy * 1.15 + 0.014, 0.005 + sz);
+      const p = frameToWorld(frame, sx * 1.16, sy * 1.14 + 0.012, 0.002 + sz + hugZ);
       morphs.happy[o] = p[0] - base[0];
       morphs.happy[o + 1] = p[1] - base[1];
       morphs.happy[o + 2] = p[2] - base[2];
@@ -1120,7 +1121,7 @@ function buildCheekBlushGeom(frame, cfg) {
 
     // Pout: puffs outward along with puffed cheeks!
     {
-      const p = frameToWorld(frame, sx * 1.16, sy * 1.22 + 0.004, 0.024 + sz * 1.2);
+      const p = frameToWorld(frame, sx * 1.14, sy * 1.18 + 0.004, 0.020 + sz + hugZ);
       morphs.pout[o] = p[0] - base[0];
       morphs.pout[o + 1] = p[1] - base[1];
       morphs.pout[o + 2] = p[2] - base[2];
@@ -1128,7 +1129,7 @@ function buildCheekBlushGeom(frame, cfg) {
 
     // Sleepy: relaxes softly lower
     {
-      const p = frameToWorld(frame, sx * 1.04, sy - 0.005, 0.002 + sz);
+      const p = frameToWorld(frame, sx * 1.04, sy - 0.004, 0.0005 + sz + hugZ);
       morphs.sleepy[o] = p[0] - base[0];
       morphs.sleepy[o + 1] = p[1] - base[1];
       morphs.sleepy[o + 2] = p[2] - base[2];
@@ -1158,18 +1159,31 @@ function buildCheekBlushGeom(frame, cfg) {
  *                 the dark-berry mouth cavity + bouncy pink tongue!
  */
 function buildMouthAssembly(pointFn, mouthV, cfg) {
-  const frame = sampleSurfaceFrame(pointFn, mouthV, 0);
   const wRest = cfg.mouthWidth ?? 0.044;
   const catStyle = cfg.catMouth ?? false; // cute ω curve for kororisu / mochifuku
 
-  // Helper: map local (mx, my, mz) while curving subtly around head front radius (~0.38)
-  const headCurveR = 0.37;
-  const placeCurved = (mx, my, mz) => {
-    const curveBack = -(mx * mx + my * my * 0.45) / (2 * headCurveR);
-    return frameToWorld(frame, mx, my, mz + curveBack);
+  // Measure local arc-length derivatives around (mouthV, theta=0) so local (mx, my)
+  // maps accurately to exact (v, theta) coordinates on the TRUE curved head/chin surface!
+  const p0 = pointFn(mouthV, 0, 0.5);
+  const pV = pointFn(mouthV + 0.01, 0, 0.5);
+  const pT = pointFn(mouthV, 0.02, 0.5 + 0.02 / (Math.PI * 2));
+  const dsPerV = Math.hypot(pV[0] - p0[0], pV[1] - p0[1], pV[2] - p0[2]) / 0.01;
+  const dsPerTheta = Math.hypot(pT[0] - p0[0], pT[1] - p0[1], pT[2] - p0[2]) / 0.02;
+
+  // Exact surface conformer: samples the REAL 3D head/chin curve at EVERY vertex!
+  // Eliminates any floating gap even on curved snouts/chins from a 90-degree side profile.
+  const placeOnSurface = (mx, my, normalOffset) => {
+    const v = clamp(mouthV + my / dsPerV, 0.12, 0.92);
+    const theta = clamp(mx / dsPerTheta, -1.2, 1.2);
+    const sf = sampleSurfaceFrame(pointFn, v, theta);
+    return [
+      sf.p[0] + sf.nOut[0] * normalOffset,
+      sf.p[1] + sf.nOut[1] * normalOffset,
+      sf.p[2] + sf.nOut[2] * normalOffset,
+    ];
   };
 
-  // --- 1. MouthRim (closed curved torus-ribbon tracing the lip loop) ---
+  // --- 1. MouthRim (closed curved lip loop half-embedded onto the true face contour) ---
   const segLoop = 28;
   const segTube = 8;
   const cols = segLoop + 1;
@@ -1195,41 +1209,39 @@ function buildMouthAssembly(pointFn, mouthV, cfg) {
     const isLower = sp < 0 ? -sp : 0;
     const isUpper = sp > 0 ? sp : 0;
 
+    // normalOffset ~ +0.0022 with tubeR=0.0046 means the back half of the lip rim
+    // is firmly embedded INTO the face surface -> ZERO floating gap from any angle!
     if (state === 'rest') {
       const mx = cp * wRest;
       const smileArc = cp * cp * 0.011;
       const omega = catStyle ? -Math.abs(cp) * (1 - Math.abs(cp)) * 0.018 : 0;
-      const my = sp * 0.0042 + smileArc + omega - 0.004;
-      return [mx, my, 0.012];
+      const my = sp * 0.0038 + smileArc + omega - 0.003;
+      return [mx, my, 0.0020];
     }
     if (state === 'mouthOpen') {
-      // Generous rounded D / O mouth for unmistakable 口パクパク!
-      const mx = cp * (wRest * 1.18);
-      const my = isUpper * 0.016 - isLower * 0.056 + cp * cp * 0.006 - 0.006;
-      return [mx, my, 0.014];
+      const mx = cp * (wRest * 1.15);
+      const my = isUpper * 0.014 - isLower * 0.052 + cp * cp * 0.006 - 0.004;
+      return [mx, my, 0.0024];
     }
     if (state === 'happy') {
-      // Wide beaming cheerful smile
-      const mx = cp * (wRest * 1.38);
-      const my = sp * 0.006 + cp * cp * 0.024 - 0.006;
-      return [mx, my, 0.013];
+      const mx = cp * (wRest * 1.35);
+      const my = sp * 0.005 + cp * cp * 0.022 - 0.005;
+      return [mx, my, 0.0022];
     }
     if (state === 'sleepy') {
-      // Tiny relaxed oval 'o' yawn/doze mouth
       const mx = cp * (wRest * 0.56);
-      const my = sp * 0.020 - 0.006;
-      return [mx, my, 0.013];
+      const my = sp * 0.019 - 0.004;
+      return [mx, my, 0.0024];
     }
     if (state === 'pout') {
-      // Classic cute 'へ' upside-down arc pout!
       const mx = cp * (wRest * 0.92);
-      const my = sp * 0.0045 - cp * cp * 0.018 + 0.007;
-      return [mx, my, 0.015];
+      const my = sp * 0.0040 - cp * cp * 0.017 + 0.006;
+      return [mx, my, 0.0032];
     }
-    return [0, 0, 0.012];
+    return [0, 0, 0.0020];
   };
 
-  const tubeR = 0.0062;
+  const tubeR = 0.0048;
   for (let iv = 0; iv <= segTube; iv++) {
     const v = iv / segTube;
     const psi = v * Math.PI * 2;
@@ -1241,13 +1253,12 @@ function buildMouthAssembly(pointFn, mouthV, cfg) {
       const phi = u * Math.PI * 2;
       const cp = Math.cos(phi);
       const sp = Math.sin(phi);
-      // Outward radial in mouth plane
-      const rxOff = cp * cPsi * tubeR * 0.85;
-      const ryOff = sp * cPsi * tubeR * 0.85;
-      const rzOff = sPsi * tubeR * 0.72;
+      const rxOff = cp * cPsi * tubeR * 0.90;
+      const ryOff = sp * cPsi * tubeR * 0.90;
+      const rzOff = sPsi * tubeR * 0.65;
 
       const [bx, by, bz] = contourState(phi, 'rest');
-      const base = placeCurved(bx + rxOff, by + ryOff, bz + rzOff);
+      const base = placeOnSurface(bx + rxOff, by + ryOff, bz + rzOff);
 
       const idx = iv * cols + iu;
       rimPos[idx * 3] = base[0];
@@ -1258,7 +1269,7 @@ function buildMouthAssembly(pointFn, mouthV, cfg) {
 
       for (const st of ['mouthOpen', 'happy', 'sleepy', 'pout']) {
         const [sx, sy, sz] = contourState(phi, st);
-        const p = placeCurved(sx + rxOff, sy + ryOff, sz + rzOff);
+        const p = placeOnSurface(sx + rxOff, sy + ryOff, sz + rzOff);
         rimMorphs[st][idx * 3] = p[0] - base[0];
         rimMorphs[st][idx * 3 + 1] = p[1] - base[1];
         rimMorphs[st][idx * 3 + 2] = p[2] - base[2];
@@ -1290,9 +1301,9 @@ function buildMouthAssembly(pointFn, mouthV, cfg) {
     morphs: rimMorphs,
   };
 
-  // --- 2. MouthInner (dark berry interior disc that hides at rest and fills open mouth) ---
+  // --- 2. MouthInner (dark berry interior flush onto the exact chin curve) ---
   const segDisc = 24;
-  const rings = 3;
+  const rings = 4; // extra radial ring so interior smoothly follows curved snout/chin
   const dVerts = 1 + rings * segDisc;
   const dPos = new Float32Array(dVerts * 3);
   const dUvs = new Float32Array(dVerts * 2);
@@ -1312,21 +1323,20 @@ function buildMouthAssembly(pointFn, mouthV, cfg) {
     const isLower = sp < 0 ? -sp : 0;
     const isUpper = sp > 0 ? sp : 0;
     if (state === 'rest') {
-      // Tucked tiny behind closed lip rim (completely invisible inside head)
-      return placeCurved(cp * rFrac * 0.008, sp * rFrac * 0.002 - 0.004, -0.010);
+      // Tiny collapsed disc tucked right inside closed lip rim (-0.0006 below skin: hidden at rest, emerges cleanly by mouthOpen=0.22!)
+      return placeOnSurface(cp * rFrac * 0.003, sp * rFrac * 0.001 - 0.003, -0.0006);
     }
     if (state === 'mouthOpen') {
-      const mx = cp * rFrac * (wRest * 1.16);
-      const my = (isUpper * 0.015 - isLower * 0.054 + cp * cp * 0.005) * rFrac - 0.006;
-      const mz = 0.0105 - (1 - rFrac * rFrac) * 0.004;
-      return placeCurved(mx, my, mz);
+      const mx = cp * rFrac * (wRest * 1.15);
+      const my = (isUpper * 0.014 - isLower * 0.052 + cp * cp * 0.005) * rFrac - 0.004;
+      return placeOnSurface(mx, my, 0.0022);
     }
     if (state === 'sleepy') {
-      const mx = cp * rFrac * (wRest * 0.52);
-      const my = sp * rFrac * 0.018 - 0.006;
-      return placeCurved(mx, my, 0.009);
+      const mx = cp * rFrac * (wRest * 0.54);
+      const my = sp * rFrac * 0.018 - 0.004;
+      return placeOnSurface(mx, my, 0.0022);
     }
-    return placeCurved(cp * rFrac * 0.008, sp * rFrac * 0.002 - 0.004, -0.010);
+    return placeOnSurface(cp * rFrac * 0.003, sp * rFrac * 0.001 - 0.003, -0.0006);
   };
 
   // Center vertex (0)
@@ -1392,8 +1402,8 @@ function buildMouthAssembly(pointFn, mouthV, cfg) {
     morphs: dMorphs,
   };
 
-  // --- 3. Cute Pink Tongue (tucked inside at rest, pops into lower open mouth!) ---
-  const tEll = createEllipsoid(wRest * 0.68, 0.022, 0.011, 14, 10);
+  // --- 3. Cute Pink Tongue (thin cushion conformed right onto the inner chin curve!) ---
+  const tEll = createEllipsoid(wRest * 0.65, 0.019, 0.0028, 14, 10);
   const nT = tEll.positions.length / 3;
   const tPos = new Float32Array(tEll.positions.length);
   const tMorphs = {
@@ -1408,12 +1418,12 @@ function buildMouthAssembly(pointFn, mouthV, cfg) {
   for (let i = 0; i < nT; i++) {
     const o = i * 3;
     const sx = tEll.positions[o], sy = tEll.positions[o + 1], sz = tEll.positions[o + 2];
-    const base = placeCurved(sx * 0.12, sy * 0.12 - 0.012, -0.016 + sz * 0.12);
+    const base = placeOnSurface(sx * 0.06, sy * 0.06 - 0.006, -0.0008 + sz * 0.15);
     tPos[o] = base[0];
     tPos[o + 1] = base[1];
     tPos[o + 2] = base[2];
 
-    const openP = placeCurved(sx, sy - 0.036, 0.0085 + sz * 0.85);
+    const openP = placeOnSurface(sx, sy - 0.031, 0.0030 + sz * 0.65);
     tMorphs.mouthOpen[o] = openP[0] - base[0];
     tMorphs.mouthOpen[o + 1] = openP[1] - base[1];
     tMorphs.mouthOpen[o + 2] = openP[2] - base[2];
@@ -2979,8 +2989,8 @@ function buildKororisu() {
         roughness: 0.24,
       });
       const nFrame = sampleSurfaceFrame(bodyPointFn, 0.615, 0);
-      const rawN = createEllipsoid(0.024, 0.017, 0.016, 12, 8);
-      const noseG = transformGeom(rawN, (x, y, z) => frameToWorld(nFrame, x, y, z + 0.008));
+      const rawN = createEllipsoid(0.023, 0.016, 0.015, 12, 8);
+      const noseG = transformGeom(rawN, (x, y, z) => frameToWorld(nFrame, x, y, z + 0.001));
       addUniformSquishMorph(noseG);
       addMorphPart('Nose', noseG, matNose);
     },

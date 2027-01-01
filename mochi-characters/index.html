@@ -1463,7 +1463,7 @@
       applyTheme(getStoredTheme());
       updateSceneBackdrop();
 
-      const ASSET_VER = '2';
+      const ASSET_VER = '3';
       const resp = await fetch(`./catalog.json?v=${ASSET_VER}`);
       state.catalog = await resp.json();
 
