@@ -80,7 +80,6 @@ export function applyCharacterShadingMode(root, mode, THREE, gradientMap = null)
     const name = obj.name || '';
     const keepGlossy =
       name.includes('EyeHighlight') ||
-      name.includes('Eye_') ||
       name.includes('Glaze') ||
       name.includes('Berry') ||
       name.includes('Strawberry') ||
@@ -309,12 +308,8 @@ export class MochiCharacterController {
           this._pendingDoubleBlink = this.expression !== 'sleepy' && Math.random() < 0.18;
         }
       }
-      // Don't double-deform eyes when happy smile arc (◠ ◠) is fully active
-      targetBlink *= Math.max(0, 1 - this.weights.happy * 1.25);
-      // In sleepy mode, scale blink slightly so lids close smoothly without overshooting
-      if (this.weights.sleepy > 0.2) {
-        targetBlink *= 1 - this.weights.sleepy * 0.25;
-      }
+      // Don't double-deform eyes when happy smile arc (◠ ◠) or sleepy closed curve (˘ ˘) is active
+      targetBlink *= Math.max(0, 1 - this.weights.happy * 1.25 - this.weights.sleepy * 1.25);
     }
     this.weights.blink = clamp(targetBlink, 0, 1);
 

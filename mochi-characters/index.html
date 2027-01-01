@@ -1463,7 +1463,8 @@
       applyTheme(getStoredTheme());
       updateSceneBackdrop();
 
-      const resp = await fetch('./catalog.json');
+      const ASSET_VER = '2';
+      const resp = await fetch(`./catalog.json?v=${ASSET_VER}`);
       state.catalog = await resp.json();
 
       const gltfLoader = new GLTFLoader();
@@ -1472,7 +1473,7 @@
 
       for (let i = 0; i < chars.length; i++) {
         const spec = chars[i];
-        const gltf = await gltfLoader.loadAsync(spec.modelFile);
+        const gltf = await gltfLoader.loadAsync(`${spec.modelFile}?v=${ASSET_VER}`);
         const root = gltf.scene;
         root.traverse((obj) => {
           if (obj.isMesh) {
