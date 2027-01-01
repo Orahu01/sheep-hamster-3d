@@ -645,6 +645,14 @@
       { id: 'pudding',   name: 'カスタードプリン', emoji: '🍮', cost: 10, hunger: 32, mood: 22, cream: true,  desc: 'ぷるぷる・🪙10' },
       { id: 'cookie',    name: 'チョコクッキー', emoji: '🍪', cost: 15, hunger: 28, mood: 26, cream: false, desc: 'サクサクごほうび・🪙15' },
     ];
+    const OUTFITS = [
+      { id: 'default',    name: 'もりのニット',     emoji: '🌿', cost: 0,  desc: 'お気に入りの深緑ニット' },
+      { id: 'strawberry', name: 'いちごサロペット', emoji: '🍓', cost: 25, desc: 'フリル前掛け＆いちご飾り' },
+      { id: 'denim',      name: 'デニム＆バンダナ', emoji: '👖', cost: 30, desc: 'デニム＋赤バンダナ' },
+      { id: 'pajama',     name: 'ほしぞらパジャマ', emoji: '🌙', cost: 35, desc: '星と月柄のおやすみ服' },
+      { id: 'bee',        name: 'みつばちコーデ',   emoji: '🐝', cost: 40, desc: 'しましま＆パタパタ羽つき' },
+      { id: 'royal',      name: 'おうさまマント',   emoji: '👑', cost: 55, desc: '真紅のマント＆ファー襟' },
+    ];
     const ACCESSORIES = [
       { id: 'none',   name: 'なし',         emoji: '🐑', cost: 0,  desc: 'そのままの羊フード' },
       { id: 'bow',    name: 'あかいリボン', emoji: '🎀', cost: 25, desc: '耳よこにちょこん' },
@@ -662,7 +670,9 @@
         level: 1,
         exp: 0,
         eatStyle: 'hamster', // 'hamster' | 'fork'
-        hasCream: true,      // Start with cute bit of cake cream on cheeks!
+        hasCream: true,
+        outfit: 'default',
+        ownedOutfits: ['default'],
         accessory: 'none',
         ownedAcc: ['none'],
         timePref: 'auto',
@@ -677,6 +687,9 @@
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) return defaultState();
         const st = Object.assign(defaultState(), JSON.parse(raw));
+        if (!Array.isArray(st.ownedOutfits) || st.ownedOutfits.length === 0) st.ownedOutfits = ['default'];
+        if (!Array.isArray(st.ownedAcc) || st.ownedAcc.length === 0) st.ownedAcc = ['none'];
+        if (!st.outfit) st.outfit = 'default';
         // Gentle offline elapsed decay (never punishes or kills!)
         const mins = Math.max(0, Math.min(720, (Date.now() - (st.lastSaved || Date.now())) / 60000));
         if (mins > 2) {
@@ -831,7 +844,7 @@
     controls.dampingFactor = 0.07;
     controls.enablePan = false;
     controls.minDistance = 0.16;
-    controls.maxDistance = 0.72;
+    controls.maxDistance = 0.90;
     controls.minPolarAngle = 0.45;
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.minAzimuthAngle = -Math.PI * 0.48;
@@ -963,59 +976,126 @@
       winGrp.add(fTop, fBot, fL, fR, barH, barV);
       room.add(winGrp);
 
-      // 1. Mini Wooden Hamster Exercise Wheel (left side of room!)
+      // 1. Full-Sized Wooden Hamster Exercise Wheel (hamster actually hops INSIDE & sprints!)
       const wheelGrp = new THREE.Group();
-      wheelGrp.position.set(-0.118, 0.0, -0.062);
+      wheelGrp.position.set(-0.105, 0.0, -0.036);
       wheelGrp.rotation.y = 0.42;
-      const woodMat = new THREE.MeshStandardMaterial({ color: 0xc9965c, roughness: 0.72 });
-      const woodLight = new THREE.MeshStandardMaterial({ color: 0xe6be8a, roughness: 0.78 });
-      const wBase = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.007, 0.042), woodMat);
-      wBase.position.y = 0.0035; wBase.castShadow = true; wBase.receiveShadow = true;
-      const wPost = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.062, 0.010), woodMat);
-      wPost.position.set(0, 0.036, -0.014); wPost.castShadow = true;
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xc89255, roughness: 0.72 });
+      const woodDark = new THREE.MeshStandardMaterial({ color: 0x9b6530, roughness: 0.76 });
+      const woodLight = new THREE.MeshStandardMaterial({ color: 0xf0d6aa, roughness: 0.78 });
+      const wBase = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.008, 0.080), woodDark);
+      wBase.position.y = 0.004; wBase.castShadow = true; wBase.receiveShadow = true;
+      const wPost = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.096, 0.014), woodMat);
+      wPost.position.set(0, 0.052, -0.035); wPost.castShadow = true;
       wheelGrp.add(wBase, wPost);
 
       const spinWheel = new THREE.Group();
-      spinWheel.position.set(0, 0.062, 0.002);
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.028, 32, 1, true), woodLight);
-      drum.rotation.x = Math.PI / 2; drum.material.side = THREE.DoubleSide; drum.castShadow = true;
-      const backDisc = new THREE.Mesh(new THREE.CircleGeometry(0.046, 32), woodMat);
-      backDisc.position.z = -0.014; backDisc.rotation.y = Math.PI;
-      const backDiscFront = new THREE.Mesh(new THREE.CircleGeometry(0.046, 32), woodLight);
-      backDiscFront.position.z = -0.013;
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.032, 14), woodMat);
+      spinWheel.position.set(0, 0.094, 0.002);
+      const wheelR = 0.080;
+      const wheelW = 0.062;
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 36, 1, true), woodLight);
+      drum.rotation.x = Math.PI / 2; drum.material.side = THREE.DoubleSide; drum.castShadow = true; drum.receiveShadow = true;
+      // Front decorative rim ring so you clearly see the spinning entrance
+      const frontRim = new THREE.Mesh(new THREE.TorusGeometry(wheelR, 0.0045, 10, 36), woodMat);
+      frontRim.position.z = wheelW * 0.5;
+      const backRim = frontRim.clone(); backRim.position.z = -wheelW * 0.5;
+      const backDisc = new THREE.Mesh(new THREE.CircleGeometry(wheelR, 36), woodMat);
+      backDisc.position.z = -wheelW * 0.5 - 0.001; backDisc.rotation.y = Math.PI;
+      const backDiscIn = new THREE.Mesh(new THREE.CircleGeometry(wheelR, 36), woodLight);
+      backDiscIn.position.z = -wheelW * 0.5;
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.014, 16), woodDark);
       hub.rotation.x = Math.PI / 2;
-      spinWheel.add(drum, backDisc, backDiscFront, hub);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const rung = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.003, 0.026), woodMat);
-        rung.position.set(Math.cos(a) * 0.043, Math.sin(a) * 0.043, 0);
+      hub.position.z = -wheelW * 0.5 + 0.004;
+      spinWheel.add(drum, frontRim, backRim, backDisc, backDiscIn, hub);
+      // 12 contrasting wood grip rungs + 6 radial back spokes so spinning speed is super obvious!
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const rung = new THREE.Mesh(new THREE.BoxGeometry(0.0048, 0.0048, wheelW - 0.004), i % 2 === 0 ? woodDark : woodMat);
+        rung.position.set(Math.cos(a) * (wheelR - 0.003), Math.sin(a) * (wheelR - 0.003), 0);
+        rung.rotation.z = a;
         spinWheel.add(rung);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(wheelR * 1.92, 0.0065, 0.003), woodDark);
+        spoke.position.z = -wheelW * 0.5 + 0.002;
+        spoke.rotation.z = a;
+        spinWheel.add(spoke);
       }
       wheelGrp.add(spinWheel);
       roomRefs.wheelRim = spinWheel;
+      roomRefs.wheelGrp = wheelGrp;
       room.add(wheelGrp);
 
-      // 2. Cozy Round Cushion Bed (right side of room!)
+      // 2. Cozy Plump Cushion Bed + Right-Side-Up Quilted Blanket (right side of room, zero idle clipping!)
       const bedGrp = new THREE.Group();
-      bedGrp.position.set(0.112, 0.0, -0.018);
+      bedGrp.position.set(0.102, 0.0, -0.018);
+      bedGrp.rotation.y = -0.35;
       const cushBase = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.052, 0.056, 0.018, 32),
+        new THREE.CylinderGeometry(0.056, 0.060, 0.018, 36),
         new THREE.MeshStandardMaterial({ color: 0xf4d299, roughness: 0.92 })
       );
       cushBase.position.y = 0.009; cushBase.castShadow = true; cushBase.receiveShadow = true;
       const cushRim = new THREE.Mesh(
-        new THREE.TorusGeometry(0.045, 0.012, 14, 32),
-        new THREE.MeshStandardMaterial({ color: 0xf8e3be, roughness: 0.94 })
+        new THREE.TorusGeometry(0.052, 0.013, 14, 36),
+        new THREE.MeshStandardMaterial({ color: 0xf9e7c6, roughness: 0.94 })
       );
       cushRim.rotation.x = Math.PI / 2; cushRim.position.y = 0.019; cushRim.castShadow = true;
-      bedGrp.add(cushBase, cushRim);
+      // Soft mini pillow tucked at the back of the cushion bed!
+      const pillow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.025, 16, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfff9ee, roughness: 0.92 })
+      );
+      pillow.scale.set(1.25, 0.45, 0.85);
+      pillow.position.set(0, 0.022, -0.028);
+      pillow.castShadow = true;
+
+      // Procedural pastel sage quilted blanket texture
+      const qc = document.createElement('canvas'); qc.width = 128; qc.height = 128;
+      const qg = qc.getContext('2d');
+      qg.fillStyle = '#97c7ab'; qg.fillRect(0, 0, 128, 128);
+      qg.strokeStyle = 'rgba(255,255,255,0.34)'; qg.lineWidth = 2;
+      for (let i = -128; i < 256; i += 24) {
+        qg.beginPath(); qg.moveTo(i, 0); qg.lineTo(i + 128, 128); qg.stroke();
+        qg.beginPath(); qg.moveTo(i + 128, 0); qg.lineTo(i, 128); qg.stroke();
+      }
+      const qTex = new THREE.CanvasTexture(qc);
+      qTex.colorSpace = THREE.SRGBColorSpace; qTex.wrapS = qTex.wrapT = THREE.RepeatWrapping; qTex.repeat.set(2, 2);
+
+      // Cozy pastel quilt blanket that arches UPWARD over the lying-down hamster while sleeping!
+      const blanketGrp = new THREE.Group();
+      const quiltMat = new THREE.MeshStandardMaterial({ map: qTex, roughness: 0.88, side: THREE.DoubleSide });
+      const cuffMat = new THREE.MeshStandardMaterial({ color: 0xfdf9f0, roughness: 0.90 });
+      // Note: CylinderGeometry theta=0 is +Z; rotating X by -PI/2 maps +Z to +Y (UPWARD arch over tummy!)
+      const quiltBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.044, 0.046, 0.068, 24, 1, false, -Math.PI * 0.46, Math.PI * 0.92),
+        quiltMat
+      );
+      quiltBody.rotation.x = -Math.PI / 2;
+      quiltBody.scale.set(1.08, 1.0, 1.18);
+      quiltBody.position.set(0, 0.022, 0.019);
+      quiltBody.castShadow = true;
+      quiltBody.receiveShadow = true;
+      // Folded fluffy cream top cuff arching right beneath the hamster's chin
+      const quiltCuff = new THREE.Mesh(
+        new THREE.TorusGeometry(0.045, 0.0078, 10, 24, Math.PI * 0.92),
+        cuffMat
+      );
+      quiltCuff.rotation.z = Math.PI * 0.04;
+      quiltCuff.scale.set(1.08, 1.18, 1.0);
+      quiltCuff.position.set(0, 0.022, -0.015);
+      quiltCuff.castShadow = true;
+      blanketGrp.add(quiltBody, quiltCuff);
+      blanketGrp.visible = false;
+      roomRefs.blanket = blanketGrp;
+
+      bedGrp.add(cushBase, cushRim, pillow, blanketGrp);
       roomRefs.cushion = bedGrp;
       room.add(bedGrp);
 
       // 3. Cute Nightstand + Glowing Warm Lamp + Mini Plant (back right!)
       const standGrp = new THREE.Group();
-      standGrp.position.set(0.115, 0.0, -0.092);
+      standGrp.position.set(0.128, 0.0, -0.095);
       const tblTop = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.008, 0.055), woodMat);
       tblTop.position.y = 0.066; tblTop.castShadow = true; tblTop.receiveShadow = true;
       standGrp.add(tblTop);
@@ -1067,8 +1147,8 @@
       const palettes = {
         morning: { bg: 0xf4ece0, sky: 0xb7e0ff, key: 0xfff0d4, keyI: 1.55, hemiS: 0xfff8ec, hemiI: 0.90, lamp: 0.05, em: 0.10, dark: false },
         day:     { bg: 0xefe9dd, sky: 0x8ecdf7, key: 0xfffaf0, keyI: 1.55, hemiS: 0xffffff, hemiI: 0.92, lamp: 0.00, em: 0.05, dark: false },
-        evening: { bg: 0xe6d4c4, sky: 0xf29f74, key: 0xffb97a, keyI: 1.45, hemiS: 0xffdcc4, hemiI: 0.78, lamp: 0.65, em: 0.70, dark: false },
-        night:   { bg: 0x1c2135, sky: 0x1a2244, key: 0x99b3e8, keyI: 0.55, hemiS: 0x5c6d9c, hemiI: 0.55, lamp: 1.45, em: 1.35, dark: true  },
+        evening: { bg: 0xe6d4c4, sky: 0xf29f74, key: 0xffb97a, keyI: 1.45, hemiS: 0xffdcc4, hemiI: 0.78, lamp: 0.55, em: 0.70, dark: false },
+        night:   { bg: 0x1c2135, sky: 0x1a2244, key: 0x99b3e8, keyI: 0.52, hemiS: 0x6273a3, hemiI: 0.52, lamp: 0.72, em: 1.25, dark: true  },
       };
       const p = palettes[slot] || palettes.day;
       scene.background = new THREE.Color(p.bg);
@@ -1277,6 +1357,195 @@
       return acc;
     }
 
+    // ---------- 6 Full 3D Outfits (Patterned Knit Textures + 3D Outfit Props!) ----------
+    function makeOutfitTexture(kind) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      if (kind === 'strawberry') {
+        g.fillStyle = '#ed7691';
+        g.fillRect(0, 0, 256, 256);
+        g.fillStyle = 'rgba(255,250,245,0.45)';
+        for (let y = 0; y < 256; y += 32) {
+          for (let x = 0; x < 256; x += 32) {
+            g.beginPath();
+            g.arc(x + ((y / 32) % 2) * 16 + 8, y + 12, 4.2, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+      } else if (kind === 'denim') {
+        g.fillStyle = '#3d6aa3';
+        g.fillRect(0, 0, 256, 256);
+        g.strokeStyle = 'rgba(255,255,255,0.16)';
+        g.lineWidth = 1.5;
+        for (let i = -256; i < 512; i += 6) {
+          g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 256, 256); g.stroke();
+        }
+        g.strokeStyle = 'rgba(245, 202, 98, 0.85)';
+        g.setLineDash([8, 5]); g.lineWidth = 3.0;
+        g.beginPath(); g.moveTo(0, 22); g.lineTo(256, 22); g.moveTo(0, 234); g.lineTo(256, 234); g.stroke();
+        g.setLineDash([]);
+      } else if (kind === 'pajama') {
+        g.fillStyle = '#4f60a8';
+        g.fillRect(0, 0, 256, 256);
+        for (let y = 18; y < 256; y += 42) {
+          for (let x = 18; x < 256; x += 42) {
+            const ox = x + ((Math.floor(y / 42) % 2) * 21);
+            g.fillStyle = '#ffec99';
+            g.beginPath(); g.arc(ox, y, 5.5, 0, Math.PI * 2); g.fill();
+            if ((x + y) % 84 === 36) {
+              g.fillStyle = '#4f60a8';
+              g.beginPath(); g.arc(ox + 2.8, y - 1.2, 4.6, 0, Math.PI * 2); g.fill();
+            }
+          }
+        }
+      } else if (kind === 'bee') {
+        for (let y = 0; y < 256; y += 64) {
+          g.fillStyle = '#f8c528'; g.fillRect(0, y, 256, 38);
+          g.fillStyle = '#3d2515'; g.fillRect(0, y + 38, 256, 26);
+        }
+      } else if (kind === 'royal') {
+        g.fillStyle = '#b5223b';
+        g.fillRect(0, 0, 256, 256);
+        g.fillStyle = '#f2c85b';
+        g.fillRect(0, 0, 256, 20);
+        g.fillRect(0, 236, 256, 20);
+      }
+      // Subtle crocheted rib texture overlay so every outfit matches the plushie's knit craftsmanship
+      g.strokeStyle = 'rgba(0,0,0,0.08)';
+      g.lineWidth = 1;
+      for (let y = 0; y < 256; y += 8) {
+        g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createOutfitProps(totalBox) {
+      const props = {};
+      const H = totalBox.max.y - totalBox.min.y;
+      const yWaist = totalBox.min.y + H * 0.36;
+      const yNeck  = totalBox.min.y + H * 0.43;
+
+      // 1. Strawberry Salopette: scalloped white apron bib + golden buttons + mini 3D strawberry charm!
+      const straw = new THREE.Group();
+      const bib = new THREE.Mesh(
+        new THREE.BoxGeometry(0.032, 0.020, 0.006),
+        new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.82 })
+      );
+      bib.position.set(0, yWaist + 0.006, 0.0265);
+      bib.rotation.x = -0.18;
+      bib.castShadow = true;
+      straw.add(bib);
+      for (const bx of [-0.012, 0.012]) {
+        const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0028, 0.0022, 12), M.gold);
+        btn.rotation.x = Math.PI / 2;
+        btn.position.set(bx, yWaist + 0.012, 0.0298);
+        straw.add(btn);
+      }
+      const sCharm = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 10, 8), M.berry);
+      sCharm.scale.set(0.9, 1.15, 0.7);
+      sCharm.position.set(0, yWaist + 0.005, 0.0305);
+      const sLeaf = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.001, 0.0018, 5), M.leaf);
+      sLeaf.position.set(0, yWaist + 0.0095, 0.0305);
+      straw.add(sCharm, sLeaf);
+      straw.visible = false;
+      props.strawberry = straw;
+
+      // 2. Denim Overalls: brass waist buttons + bright red knotted bandana neckerchief!
+      const denim = new THREE.Group();
+      const bandMat = new THREE.MeshStandardMaterial({ color: 0xd63646, roughness: 0.74 });
+      const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0048, 10, 28), bandMat);
+      collarRing.rotation.x = Math.PI / 2 + 0.14;
+      collarRing.position.set(0, yNeck, 0.003);
+      const tri = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.022, 3), bandMat);
+      tri.rotation.x = Math.PI - 0.22;
+      tri.rotation.y = Math.PI / 3;
+      tri.scale.set(1.15, 1.0, 0.35);
+      tri.position.set(0, yNeck - 0.011, 0.0285);
+      tri.castShadow = true;
+      denim.add(collarRing, tri);
+      for (const bx of [-0.015, 0.015]) {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0030, 0.0030, 0.0024, 12), M.gold);
+        b.rotation.x = Math.PI / 2;
+        b.position.set(bx, yWaist + 0.003, 0.0278);
+        denim.add(b);
+      }
+      denim.visible = false;
+      props.denim = denim;
+
+      // 3. Starry Pajama: cozy pastel scalloped sleep collar + golden star charm!
+      const pajama = new THREE.Group();
+      const pCollarMat = new THREE.MeshStandardMaterial({ color: 0xd8dff7, roughness: 0.85 });
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const sc = new THREE.Mesh(new THREE.SphereGeometry(0.0068, 10, 8), pCollarMat);
+        sc.scale.set(1.0, 0.55, 1.0);
+        sc.position.set(Math.sin(a) * 0.027, yNeck - 0.002, Math.cos(a) * 0.026 + 0.002);
+        pajama.add(sc);
+      }
+      const starBtn = new THREE.Mesh(new THREE.OctahedronGeometry(0.0046, 0), M.gold);
+      starBtn.position.set(0, yNeck - 0.007, 0.0295);
+      pajama.add(starBtn);
+      pajama.visible = false;
+      props.pajama = pajama;
+
+      // 4. Bumblebee Outfit: adorable fluttering translucent white bee wings peeking cleanly behind shoulders!
+      const bee = new THREE.Group();
+      const wingMat = new THREE.MeshStandardMaterial({
+        color: 0xeef9ff, transparent: true, opacity: 0.82, roughness: 0.16, metalness: 0.08, side: THREE.DoubleSide
+      });
+      const wings = [];
+      for (const sgn of [-1, 1]) {
+        const wPivot = new THREE.Group();
+        wPivot.position.set(sgn * 0.012, yNeck - 0.004, -0.024);
+        const wBig = new THREE.Mesh(new THREE.SphereGeometry(0.021, 14, 10), wingMat);
+        wBig.scale.set(1.30, 0.72, 0.12);
+        wBig.position.set(sgn * 0.025, 0.009, -0.002);
+        wBig.rotation.z = sgn * 0.36;
+        const wSm = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 8), wingMat);
+        wSm.scale.set(1.18, 0.65, 0.12);
+        wSm.position.set(sgn * 0.019, -0.008, -0.002);
+        wSm.rotation.z = -sgn * 0.24;
+        wPivot.add(wBig, wSm);
+        bee.add(wPivot);
+        wings.push({ pivot: wPivot, sgn });
+      }
+      bee.userData.wings = wings;
+      bee.visible = false;
+      props.bee = bee;
+
+      // 5. Royal King Cape: crimson velvet back cape + fluffy white ermine collar + golden chest medallion!
+      const royal = new THREE.Group();
+      const capeMat = new THREE.MeshStandardMaterial({ color: 0xa41d34, roughness: 0.72, side: THREE.DoubleSide });
+      const cape = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.028, 0.045, 0.052, 24, 1, true, Math.PI * 0.42, Math.PI * 1.16),
+        capeMat
+      );
+      cape.position.set(0, yNeck - 0.024, -0.004);
+      cape.castShadow = true;
+      royal.add(cape);
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xfffcf5, roughness: 0.94 });
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 10, 8), furMat);
+        puff.position.set(Math.sin(a) * 0.028, yNeck, Math.cos(a) * 0.027 + 0.002);
+        royal.add(puff);
+      }
+      const clasp = new THREE.Mesh(new THREE.CylinderGeometry(0.0058, 0.0058, 0.0032, 16), M.gold);
+      clasp.rotation.x = Math.PI / 2;
+      clasp.position.set(0, yNeck - 0.002, 0.031);
+      const claspGem = new THREE.Mesh(new THREE.SphereGeometry(0.0030, 10, 8), M.berry);
+      claspGem.position.set(0, yNeck - 0.002, 0.0325);
+      royal.add(clasp, claspGem);
+      royal.visible = false;
+      props.royal = royal;
+
+      return props;
+    }
+
     // Falling crumb particle pool
     const crumbs = [];
     for (let i = 0; i < 12; i++) {
@@ -1310,6 +1579,8 @@
       heldTreatHolder: null, heldBasePos: new THREE.Vector3(),
       plateGroup: null, plateTreatHolder: null,
       mouthSmudge: null, accessories: {},
+      shortsMesh: null, strapsMesh: null, origShortsMat: null,
+      outfitMats: {}, outfitProps: {},
       mouthWorld: new THREE.Vector3(),
       basePos: new THREE.Vector3(),
     };
@@ -1325,11 +1596,11 @@
     function setDisplayedTreat(treatId) {
       if (rig.plateTreatHolder) {
         rig.plateTreatHolder.clear();
-        rig.plateTreatHolder.add(createTreatMesh(treatId, 1.45));
+        rig.plateTreatHolder.add(createTreatMesh(treatId, 1.18));
       }
       if (rig.heldTreatHolder) {
         rig.heldTreatHolder.clear();
-        rig.heldTreatHolder.add(createTreatMesh(treatId, 1.05));
+        rig.heldTreatHolder.add(createTreatMesh(treatId, 0.96));
       }
       if (rig.forkBiteHolder) {
         rig.forkBiteHolder.clear();
@@ -1343,12 +1614,22 @@
       }
     }
 
+    function applyOutfit(outfitId) {
+      const mat = outfitId === 'default' ? rig.origShortsMat : (rig.outfitMats[outfitId] || rig.origShortsMat);
+      if (rig.shortsMesh && mat) rig.shortsMesh.material = mat;
+      if (rig.strapsMesh && mat) rig.strapsMesh.material = mat;
+      for (const [k, obj] of Object.entries(rig.outfitProps)) {
+        obj.visible = k === outfitId;
+      }
+    }
+
     function buildRig(model) {
       model.updateMatrixWorld(true);
       const totalBox = new THREE.Box3().setFromObject(model);
       const H = totalBox.max.y - totalBox.min.y;
       floorY = totalBox.min.y;
       rig.root = model;
+      rig.root.rotation.order = 'YXZ';
       rig.basePos.copy(model.position);
 
       const headGroup = new THREE.Group();
@@ -1493,13 +1774,48 @@
       pHolder.position.set(-0.002, 0.014, -0.002);
       plateGrp.add(pl, rimRing, pHolder);
       if (plateForkClone) { plateGrp.add(plateForkClone); rig.plateFork = plateForkClone; }
-      plateGrp.position.set(-0.010, floorY + 0.003, totalBox.max.z + 0.028);
+      plateGrp.position.set(-0.012, floorY + 0.003, totalBox.max.z + 0.036);
       plateGrp.visible = false;
       scene.add(plateGrp);
       rig.plateGroup = plateGrp;
       rig.plateTreatHolder = pHolder;
 
+      // 6b. Foot pivots for adorable fast leg-kicking while sprinting inside the wheel!
+      for (const [fk, fn] of [['footR', 'Foot_Right_Peach'], ['footL', 'Foot_Left_Peach']]) {
+        const fo = findPart(model, fn);
+        if (fo) {
+          const fc = new THREE.Box3().setFromObject(fo).getCenter(new THREE.Vector3());
+          const fp = new THREE.Group();
+          fp.position.set(fc.x, fc.y + 0.014, fc.z);
+          model.add(fp); fp.updateMatrixWorld(true); fp.attach(fo);
+          rig[fk] = fp;
+        }
+      }
+
+      // 8. Outfit material library (clones origShortsMat to preserve flatShading + real 3D crochet normalMap!)
+      const shortsObj = findPart(model, 'Shorts_GreenCrochet');
+      const strapsObj = findPart(model, 'BackStraps_GreenCrochet');
+      if (shortsObj && shortsObj.isMesh) {
+        rig.shortsMesh = shortsObj;
+        rig.origShortsMat = shortsObj.material;
+        for (const kind of ['strawberry', 'denim', 'pajama', 'bee', 'royal']) {
+          const mat = rig.origShortsMat.clone();
+          mat.color.setHex(0xffffff);
+          mat.map = makeOutfitTexture(kind);
+          mat.roughness = 0.90;
+          mat.needsUpdate = true;
+          rig.outfitMats[kind] = mat;
+        }
+      }
+      if (strapsObj && strapsObj.isMesh) rig.strapsMesh = strapsObj;
+      const outfitProps = createOutfitProps(totalBox);
+      for (const [k, oObj] of Object.entries(outfitProps)) {
+        model.add(oObj);
+        rig.outfitProps[k] = oObj;
+      }
+
       setDisplayedTreat('shortcake');
+      applyOutfit(state.outfit);
       applyAccessory(state.accessory);
     }
 
@@ -1561,6 +1877,7 @@
       setDisplayedTreat(treat.id);
       activity = 'eat';
       activityUntil = performance.now() + 5400;
+      focusCamera('center');
 
       state.hunger = Math.min(100, state.hunger + treat.hunger);
       state.mood = Math.min(100, state.mood + treat.mood);
@@ -1581,12 +1898,13 @@
         return;
       }
       activity = 'wheel';
-      activityUntil = performance.now() + 5200;
+      activityUntil = performance.now() + 5600;
+      focusCamera('wheel');
       state.energy = Math.max(0, state.energy - 14);
       state.mood = Math.min(100, state.mood + 22);
       state.hunger = Math.max(5, state.hunger - 6);
-      say('🎡 カラカラカラ〜！たのしい〜！！', 3000);
-      addDiary('🎡 まわし車で元気いっぱいに走った！');
+      say('🎡 カラカラカラ〜！全力ダッシュ！！', 3200);
+      addDiary('🎡 まわし車に入って全力で走った！');
       playChime([440, 554, 659, 880], 0.06);
       spawnBurstFX('🎵', 5);
       gainBond(14, 12);
@@ -1596,6 +1914,7 @@
     function wakeUp() {
       activity = 'idle';
       applyRoomAtmosphere(false);
+      focusCamera('center');
       document.querySelector('[data-tab="sleep"]')?.classList.remove('active');
       say('☀️ ふわぁ〜よく寝たよ！');
       playChime([440, 587, 659], 0.08);
@@ -1862,43 +2181,62 @@
         });
         document.getElementById('act-mic').addEventListener('click', () => { closeTray(); startMicActivity(); });
       } else if (tab === 'dress') {
+        const subTab = state._dressSub || 'outfit';
+        const items = subTab === 'outfit' ? OUTFITS : ACCESSORIES;
+        const ownedList = subTab === 'outfit' ? state.ownedOutfits : state.ownedAcc;
+        const equippedId = subTab === 'outfit' ? state.outfit : state.accessory;
         trayEl.innerHTML = `
           <div class="tray-head">
             <span class="tray-title">🎀 おしゃれ・きせかえ（所持 🪙${state.coins}）</span>
             <button type="button" class="tray-close" id="tray-close">閉じる</button>
           </div>
-          <div class="tray-grid">
-            ${ACCESSORIES.map((a) => {
-              const owned = state.ownedAcc.includes(a.id);
-              const eq = state.accessory === a.id;
+          <div class="eat-style-row">
+            <button type="button" class="seg-btn ${subTab === 'outfit' ? 'active' : ''}" data-dsub="outfit">👗 おようふく</button>
+            <button type="button" class="seg-btn ${subTab === 'acc' ? 'active' : ''}" data-dsub="acc">👑 あたま飾り</button>
+          </div>
+          <div class="tray-grid" style="max-height: 196px; overflow-y: auto;">
+            ${items.map((it) => {
+              const owned = ownedList.includes(it.id);
+              const eq = equippedId === it.id;
               return `
-                <button type="button" class="tray-card ${eq ? 'selected' : ''}" data-acc="${a.id}">
-                  <span class="tray-emoji">${a.emoji}</span>
+                <button type="button" class="tray-card ${eq ? 'selected' : ''}" data-item="${it.id}">
+                  <span class="tray-emoji">${it.emoji}</span>
                   <div>
-                    <div class="tray-name">${a.name}</div>
-                    <div class="tray-sub">${eq ? 'そうび中' : (owned ? 'タップで着ける' : `🪙 ${a.cost} でゲット`)}</div>
+                    <div class="tray-name">${it.name}</div>
+                    <div class="tray-sub">${eq ? 'きせかえ中' : (owned ? 'タップで着る' : `🪙 ${it.cost} でゲット`)}</div>
                   </div>
                 </button>`;
             }).join('')}
           </div>`;
-        trayEl.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => {
-          const item = ACCESSORIES.find((x) => x.id === b.dataset.acc);
+        trayEl.querySelectorAll('[data-dsub]').forEach((b) => b.addEventListener('click', () => {
+          state._dressSub = b.dataset.dsub;
+          openTab = null; openTrayFor('dress');
+        }));
+        trayEl.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
+          const id = b.dataset.item;
+          const item = items.find((x) => x.id === id);
           if (!item) return;
-          if (!state.ownedAcc.includes(item.id)) {
+          if (!ownedList.includes(item.id)) {
             if (state.coins < item.cost) {
               say(`🪙 コインがあと${item.cost - state.coins}たりないよ！`);
               playTone(220, 0.12, 'sine', 0.06);
               return;
             }
             state.coins -= item.cost;
-            state.ownedAcc.push(item.id);
+            ownedList.push(item.id);
             addDiary(`${item.emoji} 「${item.name}」を手に入れた！`);
             spawnBurstFX('✨', 5);
           }
-          state.accessory = item.id;
-          applyAccessory(item.id);
+          if (subTab === 'outfit') {
+            state.outfit = item.id;
+            applyOutfit(item.id);
+            say(item.id === 'default' ? 'いつもの深緑ニットに着替えたよ！' : `${item.emoji} ${item.name}に着替えたよ〜！にあう？`);
+          } else {
+            state.accessory = item.id;
+            applyAccessory(item.id);
+            say(item.id === 'none' ? 'あたまのかざりをはずしたよ！' : `${item.emoji} ${item.name}、にあうかな〜？`);
+          }
           playChime([587, 784, 987], 0.06);
-          say(item.id === 'none' ? 'いつもの羊フードに戻したよ！' : `${item.emoji} ${item.name}、にあうかな〜？`);
           updateHUD();
           saveState();
           openTab = null; openTrayFor('dress');
@@ -1926,9 +2264,10 @@
           activity = 'sleep';
           activityUntil = Infinity;
           applyRoomAtmosphere(true);
+          focusCamera('bed');
           btn.classList.add('active');
-          say('💤 おやすみなさい…すやすや…', 2600);
-          addDiary('💤 ふかふかおへやでお昼寝した');
+          say('💤 おやすみなさい…おふとんあったかい…', 2800);
+          addDiary('💤 ふかふかおふとんに横になってすやすや寝た');
           playChime([523, 440, 392], 0.11);
         }
       } else {
@@ -1951,12 +2290,43 @@
       saveState();
     });
 
+    let camGoal = null;
+    controls.addEventListener('start', () => { camGoal = null; });
+
+    function getCameraPreset(mode) {
+      const portrait = (window.innerWidth / window.innerHeight) < 0.85;
+      if (mode === 'wheel') {
+        return {
+          target: new THREE.Vector3(-0.105, 0.088, -0.034),
+          pos: new THREE.Vector3(portrait ? -0.025 : -0.038, 0.140, portrait ? 0.58 : 0.36),
+        };
+      }
+      if (mode === 'bed') {
+        return {
+          target: new THREE.Vector3(0.102, 0.038, -0.012),
+          pos: new THREE.Vector3(portrait ? 0.055 : 0.048, 0.232, portrait ? 0.46 : 0.31),
+        };
+      }
+      return {
+        target: new THREE.Vector3(0, 0.066, -0.012),
+        pos: new THREE.Vector3(0.018, 0.146, portrait ? 0.50 : 0.36),
+      };
+    }
+
+    function focusCamera(mode, instant = false) {
+      const preset = getCameraPreset(mode);
+      if (instant) {
+        camGoal = null;
+        camera.position.copy(preset.pos);
+        controls.target.copy(preset.target);
+        controls.update();
+      } else {
+        camGoal = preset;
+      }
+    }
+
     function resetCamera() {
-      const aspect = window.innerWidth / window.innerHeight;
-      const dist = aspect < 0.85 ? 0.50 : 0.36;
-      camera.position.set(0.025, 0.148, dist);
-      controls.target.set(0, 0.068, -0.015);
-      controls.update();
+      focusCamera(activity === 'wheel' ? 'wheel' : (activity === 'sleep' ? 'bed' : 'center'), true);
     }
     document.getElementById('btn-reset-cam').addEventListener('click', resetCamera);
 
@@ -1988,12 +2358,25 @@
     let lastMs = performance.now();
     function updateAnimation(nowMs) {
       if (!rig.root || !rig.head || !rig.mouth) return;
-      const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
+      const dt = Math.max(0, Math.min(0.05, (nowMs - lastMs) / 1000));
       lastMs = nowMs;
       const t = nowMs * 0.001;
 
       if (activity !== 'idle' && activity !== 'sleep' && activity !== 'mic' && activity !== 'minigame' && nowMs > activityUntil) {
+        const prevAct = activity;
         activity = 'idle';
+        if (prevAct === 'wheel') focusCamera('center');
+      }
+
+      // Smooth camera transition toward active focus (yields immediately if user drags)
+      if (camGoal) {
+        camera.position.lerp(camGoal.pos, 0.12);
+        controls.target.lerp(camGoal.target, 0.12);
+        if (camera.position.distanceTo(camGoal.pos) < 0.002 && controls.target.distanceTo(camGoal.target) < 0.002) {
+          camera.position.copy(camGoal.pos);
+          controls.target.copy(camGoal.target);
+          camGoal = null;
+        }
       }
 
       // Mini-game tick
@@ -2015,17 +2398,20 @@
       let targetOpen = 0.22;
       let targetPuff = 0.0;
       let headPitch = 0, headRoll = 0, headYaw = 0;
-      let bodyX = rig.basePos.x, bodyY = rig.basePos.y, bodyZ = rig.basePos.z, bodyRotY = 0;
+      let headRoundCompY = 1.0;
+      let bodyX = rig.basePos.x, bodyY = rig.basePos.y, bodyZ = rig.basePos.z;
+      let bodyRotX = 0, bodyRotY = 0, bodyRotZ = 0;
+      let bodyScaleX = 1.0, bodyScaleY = 1.0, bodyScaleZ = 1.0;
       let armRX = 0, armRY = 0, armRZ = 0;
       let armLX = 0, armLY = 0, armLZ = 0;
+      let footRX = 0, footLX = 0;
       let hug = 0, squint = 0, noseTwitch = 0;
-      let showPlate = false, showHeld = false, showFork = true, showPlateFork = false, showForkBite = false;
+      let showPlate = false, showHeld = false, showFork = true, showPlateFork = false, showForkBite = false, showBlanket = false;
       let heldScale = 1.0, heldJigY = 0, heldTilt = 0;
 
       petRubEnergy = Math.max(0, petRubEnergy - dt * 1.4);
 
       if (petRubEnergy > 0.04) {
-        // Pure bliss while being petted!
         squint = 0.85 * Math.min(1, petRubEnergy * 1.6);
         headRoll = 0.14 * Math.sin(t * 7.5) * petRubEnergy;
         headPitch = -0.07 * petRubEnergy;
@@ -2036,39 +2422,51 @@
       } else if (activity === 'eat') {
         showPlate = true;
         if (state.eatStyle === 'hamster') {
+          // AUTHENTIC CROUCHED SMALL ROUND-BALL HAMSTER EATING!! ("しっかり小さく丸まってハムハム！")
           hug = 1.0; showHeld = true; showFork = false; showPlateFork = true;
-          const cyc = ((nowMs % 3200) / 3200);
-          const holdRX = -0.34, holdRY = 0.76, holdRZ = -0.28;
-          const holdLX = -0.42, holdLY = -0.80, holdLZ = 0.30;
+          const cyc = ((nowMs % 3400) / 3400);
+          const holdRX = -0.22, holdRY = 0.82, holdRZ = -0.34;
+          const holdLX = -0.28, holdLY = -0.86, holdLZ = 0.36;
           if (cyc < 0.72) {
-            const fast = Math.sin(t * 42) * 0.5 + 0.5;
-            targetOpen = 0.08 + 0.55 * fast;
-            targetPuff = 0.25 + (cyc / 0.72) * 0.75;
-            const alt = Math.sin(t * 28);
-            armRX = holdRX + 0.07 * alt; armRY = holdRY + 0.05 * Math.cos(t * 21); armRZ = holdRZ;
-            armLX = holdLX - 0.07 * alt; armLY = holdLY - 0.05 * Math.cos(t * 21); armLZ = holdLZ;
-            headPitch = 0.13 + 0.04 * fast;
-            headRoll = 0.04 * Math.sin(t * 8);
-            noseTwitch = Math.sin(t * 44);
-            heldScale = 1.0 - 0.25 * (cyc / 0.72);
-            heldJigY = 0.0012 * fast; heldTilt = 0.12 * alt;
-            squint = 0.28;
-            if (nowMs - lastSoundAt > 150) { lastSoundAt = nowMs; playNibbleTick(); }
-            if (nowMs - lastCrumbAt > 420) {
+            const fast = Math.sin(t * 46) * 0.5 + 0.5;
+            // Shrink compactly & roundly like a tiny crouching hamster while keeping head round (not flat)!
+            bodyScaleX = 0.84 + 0.02 * fast;
+            bodyScaleY = 0.75 - 0.02 * fast;
+            bodyScaleZ = 0.88;
+            headRoundCompY = 1.10;
+            bodyRotX = 0.22 + 0.035 * fast;
+            bodyZ = rig.basePos.z + 0.006;
+
+            targetOpen = 0.06 + 0.56 * fast;
+            targetPuff = 0.32 + (cyc / 0.72) * 0.72;
+            const alt = Math.sin(t * 30);
+            armRX = holdRX + 0.08 * alt; armRY = holdRY + 0.06 * Math.cos(t * 22); armRZ = holdRZ;
+            armLX = holdLX - 0.08 * alt; armLY = holdLY - 0.06 * Math.cos(t * 22); armLZ = holdLZ;
+            headPitch = 0.14 + 0.05 * fast;
+            headRoll = 0.05 * Math.sin(t * 9);
+            noseTwitch = Math.sin(t * 48);
+            heldScale = 0.76 - 0.26 * (cyc / 0.72);
+            heldJigY = -0.0015 + 0.0014 * fast; heldTilt = 0.15 * alt;
+            squint = 0.32;
+            if (nowMs - lastSoundAt > 135) { lastSoundAt = nowMs; playNibbleTick(); }
+            if (nowMs - lastCrumbAt > 360) {
               lastCrumbAt = nowMs;
               rig.mouth.getWorldPosition(rig.mouthWorld);
               spawnCrumbs(rig.mouthWorld);
             }
           } else {
-            // Stuffed-cheek innocent look-up & gulp!
+            // Still crouched tiny & round, peeks up innocently with MAX stuffed cheeks!
+            bodyScaleX = 0.84; bodyScaleY = 0.78; bodyScaleZ = 0.86;
+            headRoundCompY = 1.07;
+            bodyRotX = 0.12;
             targetOpen = 0.14; targetPuff = 1.0;
-            armRX = holdRX + 0.05; armRY = holdRY; armRZ = holdRZ;
-            armLX = holdLX + 0.05; armLY = holdLY; armLZ = holdLZ;
-            headPitch = -0.04; headRoll = 0.09;
-            heldScale = 0.75;
+            armRX = holdRX + 0.06; armRY = holdRY; armRZ = holdRZ;
+            armLX = holdLX + 0.06; armLY = holdLY; armLZ = holdLZ;
+            headPitch = -0.06; headRoll = 0.10;
+            heldScale = 0.54;
+            heldJigY = -0.0015;
           }
         } else {
-          // Polite silver fork eating!
           const cyc = ((nowMs % 3400) / 3400);
           if (cyc < 0.25) {
             const s = Math.sin((cyc / 0.25) * Math.PI);
@@ -2098,30 +2496,75 @@
           }
         }
       } else if (activity === 'wheel') {
-        wheelSpeed = 12.0;
-        const hop = Math.abs(Math.sin(t * 14));
-        bodyX = rig.basePos.x - 0.032;
-        bodyY = rig.basePos.y + 0.009 * hop;
-        bodyRotY = -0.35;
-        headPitch = -0.06 * hop;
-        headRoll = 0.08 * Math.sin(t * 7);
-        armRX = -0.45 * Math.sin(t * 14);
-        armLX =  0.45 * Math.sin(t * 14);
-        targetOpen = 0.55;
-        squint = 0.35;
+        // ACTUALLY CLIMB INSIDE THE BIG WOODEN WHEEL & SPRINT FULL SPEED!!
+        const rem = Math.max(0, (activityUntil - nowMs) / 5600); // 1 -> 0
+        const prog = 1 - rem;
+        const wGrp = roomRefs.wheelGrp;
+        const wPos = wGrp ? wGrp.position : new THREE.Vector3(-0.105, 0, -0.036);
+        const wRot = wGrp ? wGrp.rotation.y : 0.42;
+        showFork = false;
+        bodyScaleX = 0.78; bodyScaleY = 0.78; bodyScaleZ = 0.80;
+
+        // Spin the wooden wheel FAST!
+        const sprintRate = 26.0;
+        const stride = Math.sin(t * sprintRate);
+        const bounce = Math.abs(Math.cos(t * sprintRate));
+
+        // Brief funny overspin ride-up around prog 0.72..0.88!
+        const overspin = (prog > 0.72 && prog < 0.88) ? Math.sin(((prog - 0.72) / 0.16) * Math.PI) : 0;
+
+        wheelSpeed = 15.5 + 5.0 * overspin;
+        // Exact wheel-local bottom track coords transformed to world!
+        const xL = 0.008 - 0.026 * overspin;
+        const yL = 0.016 + 0.005 * bounce + 0.020 * overspin;
+        const zL = 0.004;
+        bodyX = wPos.x + xL * Math.cos(wRot) + zL * Math.sin(wRot);
+        bodyY = floorY + yL;
+        bodyZ = wPos.z - xL * Math.sin(wRot) + zL * Math.cos(wRot);
+        // Face along the wheel's +X track (YXZ order: yaw FIRST, then forward lean pitch!)
+        bodyRotY = wRot + Math.PI * 0.48;
+        bodyRotX = 0.28 * (1 - overspin) - 0.36 * overspin;
+        bodyRotZ = 0.06 * stride;
+
+        // Furious pumping arms & kicking feet!
+        armRX = -0.65 + 0.75 * stride;
+        armLX = -0.65 - 0.75 * stride;
+        armRZ = -0.18; armLZ = 0.18;
+        footRX =  0.78 * stride;
+        footLX = -0.78 * stride;
+
+        headPitch = -0.16 + 0.06 * bounce;
+        headRoll = 0.07 * stride;
+        targetOpen = overspin > 0.2 ? 0.92 : (0.45 + 0.22 * bounce);
+        squint = overspin > 0.2 ? 0.0 : 0.22;
+        if (nowMs - lastSoundAt > 120) { lastSoundAt = nowMs; playTone(180 + bounce * 90, 0.03, 'triangle', 0.025); }
       } else if (activity === 'sleep') {
-        // Snuggled down softly breathing with Zzz
-        bodyX = rig.basePos.x + 0.062;
-        bodyY = rig.basePos.y + 0.008 + 0.0015 * Math.sin(t * 1.6);
-        bodyZ = rig.basePos.z - 0.018;
-        bodyRotY = -0.25;
-        headPitch = 0.14 + 0.03 * Math.sin(t * 1.6);
-        headRoll = 0.12;
-        targetOpen = 0.12 + 0.06 * (Math.sin(t * 1.6) * 0.5 + 0.5);
-        squint = 1.0; // Eyes closed peacefully!
+        // ACTUALLY LIE DOWN ON BACK INSIDE THE CUSHION BED UNDER THE QUILT BLANKET!!
+        const breath = Math.sin(t * 1.65) * 0.5 + 0.5;
+        const bGrp = roomRefs.cushion;
+        const bPos = bGrp ? bGrp.position : new THREE.Vector3(0.102, 0, -0.018);
+        const bRot = bGrp ? bGrp.rotation.y : -0.35;
+        bodyScaleX = 0.84; bodyScaleY = 0.84; bodyScaleZ = 0.84;
+        // Feet at bed-local +Z=0.046 so head rests dead-center on pillow at -Z=0.028!
+        const zL = 0.046;
+        const yL = 0.031 + 0.0014 * breath;
+        bodyX = bPos.x + zL * Math.sin(bRot);
+        bodyY = floorY + yL;
+        bodyZ = bPos.z + zL * Math.cos(bRot);
+        bodyRotY = bRot;
+        bodyRotX = -Math.PI * 0.45;
+        bodyRotZ = 0.04;
+        headPitch = 0.14 + 0.03 * breath;
+        headRoll = 0.08;
+        armRX = -0.30; armRY = 0.22; armRZ = -0.10;
+        armLX = -0.30; armLY = -0.22; armLZ = 0.10;
+        targetOpen = 0.08 + 0.12 * breath;
+        squint = 1.0;
+        showFork = false;
+        showBlanket = true;
         if (nowMs - lastZzzAt > 1800) {
           lastZzzAt = nowMs;
-          spawnFX('💤', 62 + Math.random() * 8, 34);
+          spawnFX('💤', 52 + Math.random() * 10, 34);
         }
       } else if (activity === 'talk') {
         const syl = Math.pow((Math.sin(t * 10.5) * 0.5 + 0.5) * 0.6 + (Math.sin(t * 6.2 + 1) * 0.5 + 0.5) * 0.4, 1.1);
@@ -2139,14 +2582,12 @@
         headPitch = -0.08 * vol;
         headRoll = 0.05 * Math.sin(t * 2);
       } else if (activity === 'minigame') {
-        // Excitedly looking up waiting for falling treats!
         headPitch = -0.14;
         headRoll = 0.08 * Math.sin(t * 4.5);
         bodyY += 0.0025 * Math.abs(Math.sin(t * 6.0));
         armRX = -0.25; armRZ = -0.25; armLX = -0.25; armLZ = 0.25;
         targetOpen = 0.35 + 0.25 * Math.sin(t * 6.0);
       } else {
-        // Cozy living room idle breathing + curious glances around!
         bodyY += 0.0010 * Math.sin(t * 2.1);
         headYaw = 0.14 * Math.sin(t * 0.55);
         headRoll = 0.045 * Math.sin(t * 0.85);
@@ -2154,18 +2595,32 @@
         targetOpen = state.hunger < 35 ? 0.45 : 0.24;
       }
 
-      // Smoothly spin down exercise wheel
-      wheelSpeed *= Math.pow(0.08, dt);
+      wheelSpeed *= Math.pow(0.14, dt);
       if (roomRefs.wheelRim) roomRefs.wheelRim.rotation.z -= wheelSpeed * dt;
+      if (roomRefs.blanket) {
+        roomRefs.blanket.visible = showBlanket;
+        if (showBlanket) roomRefs.blanket.scale.y = 1.0 + 0.035 * Math.sin(t * 1.65);
+      }
 
-      // Smooth interpolation
+      if (rig.outfitProps.bee && rig.outfitProps.bee.visible) {
+        const wRate = activity === 'sleep' ? 2.5 : (activity === 'wheel' ? 28.0 : 12.0);
+        const wAmp  = activity === 'sleep' ? 0.08 : 0.34;
+        for (const w of rig.outfitProps.bee.userData.wings || []) {
+          w.pivot.rotation.y = w.sgn * (0.18 + wAmp * Math.sin(t * wRate));
+        }
+      }
+
       const openAlpha = (activity === 'eat' && state.eatStyle === 'hamster') ? 0.58 : 0.24;
       smoothOpen += (targetOpen - smoothOpen) * openAlpha;
       smoothPuff += (targetPuff - smoothPuff) * 0.12;
 
-      // Smooth body position transition (e.g. moving onto cushion bed or near wheel!)
-      rig.root.position.lerp(new THREE.Vector3(bodyX, bodyY, bodyZ), 0.12);
-      rig.root.rotation.y += (bodyRotY - rig.root.rotation.y) * 0.12;
+      rig.root.position.lerp(new THREE.Vector3(bodyX, bodyY, bodyZ), 0.16);
+      rig.root.scale.lerp(new THREE.Vector3(bodyScaleX, bodyScaleY, bodyScaleZ), 0.16);
+      rig.root.rotation.x += (bodyRotX - rig.root.rotation.x) * 0.16;
+      rig.root.rotation.y += (bodyRotY - rig.root.rotation.y) * 0.16;
+      rig.root.rotation.z += (bodyRotZ - rig.root.rotation.z) * 0.16;
+      if (rig.footR) rig.footR.rotation.x = footRX;
+      if (rig.footL) rig.footL.rotation.x = footLX;
 
       // Mouth & Tongue
       rig.mouth.scale.set(0.84 + smoothOpen * 0.36, 0.14 + smoothOpen * 1.45, 0.85 + smoothOpen * 0.36);
@@ -2180,7 +2635,7 @@
       rig.head.rotation.x += (headPitch - rig.head.rotation.x) * 0.2;
       rig.head.rotation.y += (headYaw - rig.head.rotation.y) * 0.15;
       rig.head.rotation.z += (headRoll - rig.head.rotation.z) * 0.2;
-      rig.head.scale.set(1 + 0.13 * smoothPuff, 1 - 0.03 * smoothPuff, 1 + 0.06 * smoothPuff);
+      rig.head.scale.set(1 + 0.13 * smoothPuff, (1 - 0.03 * smoothPuff) * headRoundCompY, 1 + 0.06 * smoothPuff);
 
       // Arms + Props
       if (rig.armR) {
@@ -2254,17 +2709,41 @@
         say(state.hasCream ? '🍰 ほっぺにクリームついてるよ〜！なでて拭いてね！' : '🐹 おかえり〜！きょうは何してあそぶ？', 3400);
 
         // Automated verification helper
-        window.__gameTest = (action) => {
-          if (action === 'eat') startFeeding(TREATS[0]);
-          else if (action === 'sleep') {
-            activity = 'sleep'; applyRoomAtmosphere(true);
+        window.__gameTest = (action, val) => {
+          const stepFrames = (n = 55) => {
+            petRubEnergy = 0;
+            const end = performance.now();
+            lastMs = end - n * 45;
+            for (let k = n - 1; k >= 0; k--) updateAnimation(end - k * 45);
+          };
+          if (action === 'eat') {
+            document.querySelector('[data-tab="sleep"]')?.classList.remove('active');
+            startFeeding(TREATS[0]);
+            focusCamera('center', true);
+            stepFrames(45);
+          } else if (action === 'wheel') {
+            document.querySelector('[data-tab="sleep"]')?.classList.remove('active');
+            startWheelPlay();
+            focusCamera('wheel', true);
+            stepFrames(40);
+          } else if (action === 'sleep') {
+            activity = 'sleep'; activityUntil = Infinity;
+            applyRoomAtmosphere(true);
+            focusCamera('bed', true);
             document.querySelector('[data-tab="sleep"]')?.classList.add('active');
-          } else if (action === 'crown') {
-            state.accessory = 'crown'; applyAccessory('crown');
-          } else if (action === 'tray_feed') {
-            openTrayFor('feed');
+            stepFrames(50);
+          } else if (action === 'outfit') {
+            activity = 'idle'; applyRoomAtmosphere(false);
+            document.querySelector('[data-tab="sleep"]')?.classList.remove('active');
+            focusCamera('center', true);
+            state.outfit = val; applyOutfit(val);
+            stepFrames(45);
+          } else if (action === 'acc') {
+            state.accessory = val; applyAccessory(val);
+          } else if (action === 'tray_dress') {
+            openTrayFor('dress');
           }
-          updateAnimation(performance.now());
+          controls.update();
           renderer.render(scene, camera);
         };
         window.__gameReady = true;

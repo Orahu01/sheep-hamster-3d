@@ -1471,12 +1471,21 @@
         rig.nose.scale.set(1 + 0.04 * smoothOpen, 1 - 0.03 * smoothOpen + 0.04 * noseTwitch, 1);
       }
 
-      // Head tilt + STUFFED CHEEK POUCH PUFFING ("頬袋ぷっくり！")
+      // Head tilt + STUFFED CHEEK POUCH PUFFING ("頬袋ぷっくり！") + Compact Crouched Hamster Eating Squat
+      const isHamCrouch = (animMode === 'hamster');
+      const crouchTargetX = isHamCrouch ? 0.85 : 1.0;
+      const crouchTargetY = isHamCrouch ? 0.77 : 1.0;
+      const crouchTargetZ = isHamCrouch ? 0.89 : 1.0;
+      const crouchRotX = isHamCrouch ? 0.20 : 0.0;
+      const headCompY = isHamCrouch ? 1.09 : 1.0;
+      rig.root.scale.lerp(new THREE.Vector3(crouchTargetX, crouchTargetY, crouchTargetZ), 0.16);
+      rig.root.rotation.x += (crouchRotX - rig.root.rotation.x) * 0.16;
+
       rig.head.rotation.x = headPitch;
       rig.head.rotation.z = headRoll;
       rig.head.scale.set(
         1.0 + 0.13 * smoothCheekPuff,
-        1.0 - 0.03 * smoothCheekPuff,
+        (1.0 - 0.03 * smoothCheekPuff) * headCompY,
         1.0 + 0.06 * smoothCheekPuff
       );
       rig.root.position.y = rig.baseY + headBob;
