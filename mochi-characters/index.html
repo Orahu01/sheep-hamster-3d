@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const saved = localStorage.getItem('mochi-viewer-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch {}
+  </script>
+  <title>もちもち3Dキャラ モデル集 | 独立プレビュー＆GLBビューワー</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='22' fill='%23fad0dc' stroke='%236b3438' stroke-width='3'/%3E%3Ccircle cx='24' cy='34' r='3.5' fill='%234a2c2a'/%3E%3Ccircle cx='40' cy='34' r='3.5' fill='%234a2c2a'/%3E%3Ccircle cx='32' cy='14' r='8' fill='%23e84c5c'/%3E%3C/svg%3E" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../vendor/three/build/three.module.js",
+        "three/addons/": "../vendor/three/addons/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f8f3eb, #171514);
+      --surface: light-dark(rgba(255, 252, 247, 0.88), rgba(32, 28, 26, 0.88));
+      --surface-solid: light-dark(#fffdf9, #24201e);
+      --surface-soft: light-dark(#f2e9dc, #2f2a27);
+      --border: light-dark(rgba(82, 56, 38, 0.16), rgba(255, 236, 218, 0.16));
+      --fg: light-dark(#2e2119, #f7efe7);
+      --muted: light-dark(#6b5748, #bdaea1);
+      --accent: light-dark(#b94b45, #f07e75);
+      --accent-fg: light-dark(#ffffff, #240e0c);
+      --accent-2: light-dark(#3b7a52, #6bc287);
+      --accent-2-fg: light-dark(#ffffff, #0c1f13);
+      --focus: light-dark(#c23c2a, #ff9982);
+      --shadow: light-dark(0 10px 30px rgba(68, 43, 24, 0.12), 0 12px 34px rgba(0, 0, 0, 0.48));
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-pill: 999px;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif;
+      line-height: 1.45;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    :where(a, button, input):focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #stage:active {
+      cursor: grabbing;
+    }
+    #stage canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* Top Header Bar */
+    .top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+      pointer-events: none;
+    }
+
+    .brand-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .brand-pill h1 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    @media (max-width: 560px) {
+      .brand-sub { display: none; }
+    }
+
+    .top-actions {
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .pill-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-block-size: 36px;
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: var(--shadow);
+      color: var(--fg);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 110ms ease, background-color 140ms ease, color 140ms ease;
+    }
+    .pill-btn:active {
+      transform: scale(0.96);
+    }
+    .pill-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+    .pill-btn.secondary[aria-pressed="true"] {
+      background: var(--accent-2);
+      color: var(--accent-2-fg);
+      border-color: transparent;
+    }
+
+    /* Side Inspector Panel (Spec, Palette, Morph Sliders, Download) */
+    .inspector {
+      position: fixed;
+      top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+      right: max(12px, env(safe-area-inset-right));
+      bottom: calc(max(12px, env(safe-area-inset-bottom)) + 132px);
+      width: min(318px, calc(100vw - 24px));
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px;
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+
+    .inspector[hidden] {
+      display: none;
+    }
+
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-section:last-child {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .char-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .char-name {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+    }
+    .char-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-soft);
+      color: var(--fg);
+      border: 1px solid var(--border);
+    }
+    .char-desc {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .spec-list {
+      margin: 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 10px;
+      font-size: 12px;
+    }
+    .spec-list dt {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .spec-list dd {
+      margin: 0;
+      font-weight: 500;
+    }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .swatch-btn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-block-size: 34px;
+      padding: 4px 7px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--fg);
+      font: inherit;
+      font-size: 11px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .swatch-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 0, 0, 0.16);
+      flex-shrink: 0;
+      forced-color-adjust: none;
+    }
+    .swatch-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .swatch-role {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .swatch-hex {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .chip-grid.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .chip-btn {
+      min-block-size: 34px;
+      padding: 5px 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--fg);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+    }
+    .chip-btn:active {
+      transform: scale(0.96);
+    }
+    .chip-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 3px 8px;
+      align-items: center;
+      font-size: 12px;
+    }
+    .slider-row label {
+      font-weight: 600;
+    }
+    .slider-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .slider-row input[type="range"] {
+      grid-column: 1 / -1;
+      width: 100%;
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .dl-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-block-size: 38px;
+      padding: 7px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--fg);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .dl-btn:hover {
+      border-color: var(--accent);
+    }
+    .dl-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    /* Bottom Floating Dock (Characters + Expressions + Blink/Mouth Actions) */
+    .bottom-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 11;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 6px max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      pointer-events: none;
+    }
+
+    .dock-row {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      max-width: min(860px, 100%);
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 5px 6px;
+      border-radius: 16px;
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .dock-row::-webkit-scrollbar { display: none; }
+
+    .dock-btn {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-block-size: 36px;
+      padding: 6px 12px;
+      border-radius: 11px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--fg);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+    }
+    .dock-btn:active {
+      transform: scale(0.95);
+    }
+    .dock-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+    .dock-btn.action-btn[aria-pressed="true"] {
+      background: var(--accent-2);
+      color: var(--accent-2-fg);
+    }
+
+    .dock-divider {
+      flex: 0 0 auto;
+      width: 1px;
+      height: 22px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+
+    .hint-line {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface);
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+    }
+
+    /* Live Status Toast */
+    #toast {
+      position: fixed;
+      top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px);
+      z-index: 20;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Loader Overlay */
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--bg);
+      transition: opacity 240ms ease;
+    }
+    #loader.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .loader-bar {
+      width: min(220px, 65vw);
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .loader-fill {
+      height: 100%;
+      width: 10%;
+      background: var(--accent);
+      transition: width 140ms ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .brand-pill, .pill-btn, .inspector, .dock-row, .chip-btn, .swatch-btn, .dl-btn {
+        border: 1px solid ButtonText;
+        box-shadow: none;
+      }
+      .pill-btn[aria-pressed="true"], .dock-btn[aria-pressed="true"], .chip-btn[aria-pressed="true"] {
+        background: Highlight;
+        color: HighlightText;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="loader" role="status" aria-live="polite">
+    <div style="font-weight: 700; font-size: 14px;">もちもち3Dキャラを読み込み中…</div>
+    <div class="loader-bar"><div class="loader-fill" id="loader-fill"></div></div>
+    <div id="loader-text" style="font-size: 12px; color: var(--muted);">0 / 4 モデル</div>
+  </div>
+
+  <header class="top-bar">
+    <div class="brand-pill">
+      <span class="brand-dot" id="brand-dot" aria-hidden="true"></span>
+      <h1>もちもち3Dキャラ モデル集</h1>
+      <span class="brand-sub">独立GLBパック</span>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="pill-btn secondary" id="btn-scene-cycle" aria-label="背景シーンを切り替え">
+        背景: <span id="scene-label">スタジオ</span>
+      </button>
+      <button type="button" class="pill-btn" id="btn-toggle-inspector" aria-expanded="true" aria-controls="inspector-panel">
+        仕様・調整
+      </button>
+    </div>
+  </header>
+
+  <main id="stage" aria-label="3Dキャラクタープレビュー（ドラッグで回転、タップでもちっと弾みます）"></main>
+
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <aside id="inspector-panel" class="inspector" aria-label="キャラクター仕様・モーフ調整・GLBダウンロード">
+    <section class="panel-section">
+      <div class="char-header">
+        <h2 class="char-name" id="info-name">いちごもちふく</h2>
+        <span class="char-badge" id="info-category">和菓子・スイーツ系</span>
+      </div>
+      <p class="char-desc" id="info-personality"></p>
+      <dl class="spec-list">
+        <dt>モチーフ</dt><dd id="info-motif"></dd>
+        <dt>頭パーツ</dt><dd id="info-accessory"></dd>
+        <dt>等身バランス</dt><dd id="info-proportions"></dd>
+        <dt>島での馴染み</dt><dd id="info-island"></dd>
+        <dt>家での馴染み</dt><dd id="info-room"></dd>
+      </dl>
+    </section>
+
+    <section class="panel-section">
+      <h3 class="section-title">カラーパレット（クリックでHEXコピー）</h3>
+      <div class="palette-grid" id="palette-grid"></div>
+    </section>
+
+    <section class="panel-section">
+      <h3 class="section-title">日常シーン背景プレビュー</h3>
+      <div class="chip-grid" id="scene-group" role="group" aria-label="背景シーン選択">
+        <button type="button" class="chip-btn" data-scene="studio" aria-pressed="true">スタジオ</button>
+        <button type="button" class="chip-btn" data-scene="island" aria-pressed="false">島の浜辺</button>
+        <button type="button" class="chip-btn" data-scene="room" aria-pressed="false">お家の中</button>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h3 class="section-title">口パク＆瞬き モーフ手動テスト</h3>
+      <div class="slider-row">
+        <label for="slider-mouth">mouthOpen（口パクパク）</label>
+        <span class="slider-val" id="val-mouth">自動</span>
+        <input id="slider-mouth" type="range" min="0" max="100" value="0" />
+      </div>
+      <div class="slider-row">
+        <label for="slider-blink">blink（瞬き）</label>
+        <span class="slider-val" id="val-blink">自動</span>
+        <input id="slider-blink" type="range" min="0" max="100" value="0" />
+      </div>
+      <div class="slider-row">
+        <label for="slider-squish">squish（もちもち弾力）</label>
+        <span class="slider-val" id="val-squish">自動</span>
+        <input id="slider-squish" type="range" min="0" max="100" value="0" />
+      </div>
+      <div class="chip-grid cols-2">
+        <button type="button" class="chip-btn" id="btn-auto-blink" aria-pressed="true">自動瞬き ON</button>
+        <button type="button" class="chip-btn" id="btn-reset-morphs">スライダー自動復帰</button>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h3 class="section-title">質感・カメラ・テーマ</h3>
+      <div class="chip-grid" id="shading-group" role="group" aria-label="質感モード">
+        <button type="button" class="chip-btn" data-shading="toon" aria-pressed="true">トゥーン</button>
+        <button type="button" class="chip-btn" data-shading="pbr" aria-pressed="false">PBR標準</button>
+        <button type="button" class="chip-btn" data-shading="wire" aria-pressed="false">ワイヤー</button>
+      </div>
+      <div class="chip-grid" id="cam-group" role="group" aria-label="カメラ視点">
+        <button type="button" class="chip-btn" data-cam="iso" aria-pressed="true">斜め</button>
+        <button type="button" class="chip-btn" data-cam="front" aria-pressed="false">正面</button>
+        <button type="button" class="chip-btn" data-cam="side" aria-pressed="false">横</button>
+        <button type="button" class="chip-btn" data-cam="back" aria-pressed="false">背面</button>
+        <button type="button" class="chip-btn" data-cam="face" aria-pressed="false">顔アップ</button>
+        <button type="button" class="chip-btn" id="btn-spin" aria-pressed="false">自動回転</button>
+      </div>
+      <div class="chip-grid" id="theme-group" role="group" aria-label="UIカラーテーマ">
+        <button type="button" class="chip-btn" data-theme="system" aria-pressed="true">自動</button>
+        <button type="button" class="chip-btn" data-theme="light" aria-pressed="false">ライト</button>
+        <button type="button" class="chip-btn" data-theme="dark" aria-pressed="false">ダーク</button>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h3 class="section-title">他ゲーム移植用 GLBダウンロード</h3>
+      <a class="dl-btn" id="dl-current" href="./models/mochifuku.glb" download="mochifuku.glb">
+        <span id="dl-current-label">mochifuku.glb を保存</span>
+        <span class="dl-sub">glTF 2.0</span>
+      </a>
+      <p class="char-desc" style="font-size: 11px;">
+        共通モーフ: <code>blink</code> / <code>mouthOpen</code> / <code>happy</code> / <code>sleepy</code> / <code>pout</code> / <code>squish</code>（内蔵アニメ5種つき）
+      </p>
+    </section>
+  </aside>
+
+  <nav class="bottom-dock" aria-label="キャラクター切替・表情・アニメーション操作">
+    <div class="hint-line" id="expr-caption">ドラッグで360°回転 · キャラをタップでもちっと弾む</div>
+
+    <div class="dock-row" id="char-bar" role="group" aria-label="キャラクター選択">
+      <button type="button" class="dock-btn" data-char="mochifuku" aria-pressed="true">🍓 もちふく</button>
+      <button type="button" class="dock-btn" data-char="mitaran" aria-pressed="false">🧈 みたらん</button>
+      <button type="button" class="dock-btn" data-char="yukimaru" aria-pressed="false">🍒 ゆきまる</button>
+      <button type="button" class="dock-btn" data-char="kororisu" aria-pressed="false">🌰 ころりす</button>
+      <span class="dock-divider" aria-hidden="true"></span>
+      <button type="button" class="dock-btn" data-char="all" aria-pressed="false">✨ 全員集合</button>
+    </div>
+
+    <div class="dock-row" id="action-bar" role="group" aria-label="表情と口パク・瞬き操作">
+      <button type="button" class="dock-btn" data-expr="normal" aria-pressed="true">通常</button>
+      <button type="button" class="dock-btn" data-expr="happy" aria-pressed="false">喜び</button>
+      <button type="button" class="dock-btn" data-expr="sleepy" aria-pressed="false">眠い</button>
+      <button type="button" class="dock-btn" data-expr="pout" aria-pressed="false">すねる</button>
+      <span class="dock-divider" aria-hidden="true"></span>
+      <button type="button" class="dock-btn action-btn" id="btn-talk" aria-pressed="true">口パクパク</button>
+      <button type="button" class="dock-btn action-btn" id="btn-chomp" aria-pressed="false">もぐもぐ</button>
+      <button type="button" class="dock-btn action-btn" id="btn-mic" aria-pressed="false">マイク連動</button>
+      <span class="dock-divider" aria-hidden="true"></span>
+      <button type="button" class="dock-btn" id="btn-blink-now">ぱちくり瞬き</button>
+      <button type="button" class="dock-btn" id="btn-squish-now">もちっとぷに</button>
+    </div>
+  </nav>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import {
+      MochiCharacterController,
+      applyCharacterShadingMode,
+      createWarmToonGradient,
+    } from './controller.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // UI Elements
+    const stageEl = document.getElementById('stage');
+    const loaderEl = document.getElementById('loader');
+    const loaderFill = document.getElementById('loader-fill');
+    const loaderText = document.getElementById('loader-text');
+    const toastEl = document.getElementById('toast');
+    const brandDot = document.getElementById('brand-dot');
+    const inspectorEl = document.getElementById('inspector-panel');
+    const toggleInspectorBtn = document.getElementById('btn-toggle-inspector');
+    const exprCaptionEl = document.getElementById('expr-caption');
+    const sceneLabelEl = document.getElementById('scene-label');
+
+    // Default collapse inspector on narrow screens or if requested via ?panel=0
+    if (window.innerWidth < 860 || params.get('panel') === '0') {
+      inspectorEl.hidden = true;
+      toggleInspectorBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    // Theme handling synced with <meta name="color-scheme">
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    const mediaDark = window.matchMedia('(prefers-color-scheme: dark)');
+    function getStoredTheme() {
+      try {
+        const s = localStorage.getItem('mochi-viewer-scheme');
+        return s === 'light' || s === 'dark' ? s : 'system';
+      } catch {
+        return 'system';
+      }
+    }
+    function isDarkResolved() {
+      const m = metaScheme.content;
+      if (m === 'dark') return true;
+      if (m === 'light') return false;
+      return mediaDark.matches;
+    }
+    function applyTheme(mode) {
+      if (mode === 'light' || mode === 'dark') {
+        metaScheme.content = mode;
+        try { localStorage.setItem('mochi-viewer-scheme', mode); } catch {}
+      } else {
+        metaScheme.content = 'light dark';
+        try { localStorage.removeItem('mochi-viewer-scheme'); } catch {}
+      }
+      document.querySelectorAll('#theme-group [data-theme]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.theme === mode));
+      });
+      updateSceneBackdrop();
+    }
+    mediaDark.addEventListener('change', () => {
+      if (getStoredTheme() === 'system') updateSceneBackdrop();
+    });
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'mochi-viewer-scheme') applyTheme(getStoredTheme());
+    });
+
+    // =========================================================================
+    // Three.js Scene & Warm Lighting Setup
+    // =========================================================================
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    stageEl.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.52;
+
+    const hemiLight = new THREE.HemisphereLight(0xfff9f0, 0xcabca8, 0.95);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff6e8, 1.48);
+    keyLight.position.set(2.4, 3.8, 3.2);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 14;
+    const sd = 2.8;
+    keyLight.shadow.camera.left = -sd;
+    keyLight.shadow.camera.right = sd;
+    keyLight.shadow.camera.top = sd;
+    keyLight.shadow.camera.bottom = -sd;
+    keyLight.shadow.bias = -0.0012;
+    keyLight.shadow.normalBias = 0.028;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xdfecff, 0.58);
+    fillLight.position.set(-2.6, 1.8, 2.0);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xffe8c2, 0.78);
+    rimLight.position.set(0.4, 2.4, -3.2);
+    scene.add(rimLight);
+
+    const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 40);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.075;
+    controls.enablePan = false;
+    controls.minDistance = 1.1;
+    controls.maxDistance = 7.5;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.autoRotate = false;
+    controls.autoRotateSpeed = 1.3;
+
+    // =========================================================================
+    // Daily Scene Preview Environments (Studio / Island / Cozy Room)
+    // =========================================================================
+    const envGroups = {
+      studio: new THREE.Group(),
+      island: new THREE.Group(),
+      room: new THREE.Group(),
+    };
+
+    // 1. Studio pedestal (clean neutral soft shadow disc)
+    {
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(2.6, 64),
+        new THREE.ShadowMaterial({ opacity: 0.16 })
+      );
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = -0.001;
+      disc.receiveShadow = true;
+      envGroups.studio.add(disc);
+
+      // Subtle cozy circular mat outline
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.62, 0.655, 64),
+        new THREE.MeshBasicMaterial({ color: 0xcab8a2, transparent: true, opacity: 0.28 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.001;
+      ring.name = 'StudioRing';
+      envGroups.studio.add(ring);
+    }
+
+    // 2. Island everyday diorama (sunny meadow hill + sandy edge + cozy bushes + berries + pebbles)
+    {
+      const sand = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.5, 3.8, 0.22, 48),
+        new THREE.MeshStandardMaterial({ color: 0xf6e3b9, roughness: 0.92 })
+      );
+      sand.position.y = -0.14;
+      sand.receiveShadow = true;
+      envGroups.island.add(sand);
+
+      const grass = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.55, 2.75, 0.12, 48),
+        new THREE.MeshStandardMaterial({ color: 0x8cc972, roughness: 0.88 })
+      );
+      grass.position.y = -0.06;
+      grass.receiveShadow = true;
+      envGroups.island.add(grass);
+
+      // Soft turquoise sea ring outside sand
+      const sea = new THREE.Mesh(
+        new THREE.RingGeometry(3.35, 9.0, 48),
+        new THREE.MeshStandardMaterial({ color: 0x78cde0, roughness: 0.35 })
+      );
+      sea.rotation.x = -Math.PI / 2;
+      sea.position.y = -0.18;
+      envGroups.island.add(sea);
+
+      // Cute stylized bushes + pebbles + wooden picnic stool in background
+      const bushMat = new THREE.MeshStandardMaterial({ color: 0x62ab59, roughness: 0.85 });
+      const berryMat = new THREE.MeshStandardMaterial({ color: 0xe35558, roughness: 0.35 });
+      for (const [bx, bz, s] of [[-1.65, -1.2, 0.42], [1.75, -1.05, 0.38], [-1.95, -0.55, 0.28], [1.45, -1.45, 0.30]]) {
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(s, 18, 14), bushMat);
+        bush.position.set(bx, s * 0.65, bz);
+        bush.scale.set(1.15, 0.82, 1.05);
+        bush.castShadow = true;
+        bush.receiveShadow = true;
+        envGroups.island.add(bush);
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), berryMat);
+        dot.position.set(bx + s * 0.45, s * 0.9, bz + s * 0.55);
+        envGroups.island.add(dot);
+      }
+
+      // Cozy round tree stump
+      const stump = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.28, 0.32, 18),
+        new THREE.MeshStandardMaterial({ color: 0x9b6841, roughness: 0.88 })
+      );
+      stump.position.set(1.18, 0.16, -0.75);
+      stump.castShadow = true;
+      stump.receiveShadow = true;
+      envGroups.island.add(stump);
+      const stumpTop = new THREE.Mesh(
+        new THREE.CircleGeometry(0.22, 18),
+        new THREE.MeshStandardMaterial({ color: 0xead1a5, roughness: 0.9 })
+      );
+      stumpTop.rotation.x = -Math.PI / 2;
+      stumpTop.position.set(1.18, 0.322, -0.75);
+      envGroups.island.add(stumpTop);
+
+      // Stepping pebbles
+      const pebbleMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.9 });
+      for (const [px, pz, r] of [[-0.95, 0.85, 0.12], [0.85, 0.95, 0.09], [-1.25, 0.45, 0.08]]) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), pebbleMat);
+        p.scale.set(1.2, 0.35, 0.9);
+        p.position.set(px, 0.015, pz);
+        p.receiveShadow = true;
+        envGroups.island.add(p);
+      }
+    }
+
+    // 3. Cozy Room everyday diorama (warm wood floor + knitted cream rug + tea table & mug)
+    {
+      const floor = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.4, 3.4, 0.12, 48),
+        new THREE.MeshStandardMaterial({ color: 0xd8a878, roughness: 0.78 })
+      );
+      floor.position.y = -0.06;
+      floor.receiveShadow = true;
+      envGroups.room.add(floor);
+
+      // Warm cream round knit rug
+      const rug = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.55, 1.58, 0.025, 48),
+        new THREE.MeshStandardMaterial({ color: 0xfbf3e4, roughness: 0.95 })
+      );
+      rug.position.y = 0.012;
+      rug.receiveShadow = true;
+      envGroups.room.add(rug);
+      const rugBorder = new THREE.Mesh(
+        new THREE.TorusGeometry(1.55, 0.022, 10, 56),
+        new THREE.MeshStandardMaterial({ color: 0xe6c39c, roughness: 0.92 })
+      );
+      rugBorder.rotation.x = Math.PI / 2;
+      rugBorder.position.y = 0.018;
+      envGroups.room.add(rugBorder);
+
+      // Curved cozy warm-biscuit back wall backdrop (gives clean contrast for pastel characters)
+      const wall = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.25, 3.25, 2.5, 40, 1, true, Math.PI * 0.68, Math.PI * 0.64),
+        new THREE.MeshStandardMaterial({ color: 0xebd6bc, roughness: 0.92, side: THREE.BackSide })
+      );
+      wall.position.y = 1.24;
+      wall.receiveShadow = true;
+      envGroups.room.add(wall);
+
+      // Little wooden tea table + ceramic mug in background-right
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xae7749, roughness: 0.72 });
+      const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 24), woodMat);
+      tableTop.position.set(1.25, 0.44, -0.82);
+      tableTop.castShadow = true;
+      tableTop.receiveShadow = true;
+      envGroups.room.add(tableTop);
+      for (const [lx, lz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.024, 0.44, 10), woodMat);
+        leg.position.set(1.25 + lx, 0.22, -0.82 + lz);
+        leg.castShadow = true;
+        envGroups.room.add(leg);
+      }
+      // Cute pastel ceramic mug on table
+      const mug = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.078, 0.072, 0.14, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf4a896, roughness: 0.35 })
+      );
+      mug.position.set(1.18, 0.535, -0.78);
+      mug.castShadow = true;
+      envGroups.room.add(mug);
+
+      // Cozy round floor cushion on left
+      const cushion = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 20, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf2c9b2, roughness: 0.92 })
+      );
+      cushion.scale.set(1.1, 0.38, 1.0);
+      cushion.position.set(-1.18, 0.12, -0.72);
+      cushion.castShadow = true;
+      cushion.receiveShadow = true;
+      envGroups.room.add(cushion);
+    }
+
+    for (const g of Object.values(envGroups)) {
+      g.visible = false;
+      scene.add(g);
+    }
+
+    // =========================================================================
+    // State & Character Loading
+    // =========================================================================
+    const SCENE_LABELS = { studio: 'スタジオ', island: '島の浜辺', room: 'お家の中' };
+    const SCENE_ORDER = ['studio', 'island', 'room'];
+
+    const state = {
+      catalog: null,
+      entries: new Map(), // id -> { spec, root, controller, animations }
+      activeChar: params.get('char') || 'mochifuku',
+      expression: params.get('expr') || 'normal',
+      sceneMode: params.get('scene') || 'studio',
+      shadingMode: params.get('shading') || 'toon',
+      talkMode: params.get('talk') === '0' ? 'off' : 'talk',
+      autoBlink: params.get('autoblink') !== '0',
+      cameraPreset: params.get('cam') || 'iso',
+    };
+
+    const toonGradient = createWarmToonGradient(THREE);
+    const charactersRoot = new THREE.Group();
+    scene.add(charactersRoot);
+
+    function updateSceneBackdrop() {
+      const dark = isDarkResolved();
+      for (const [key, grp] of Object.entries(envGroups)) {
+        grp.visible = key === state.sceneMode;
+      }
+      if (state.sceneMode === 'island') {
+        scene.background = new THREE.Color(dark ? 0x1d3442 : 0xcbeeff);
+        scene.fog = new THREE.Fog(dark ? 0x1d3442 : 0xcbeeff, 7.5, 19);
+        keyLight.color.setHex(0xfff7df);
+        keyLight.intensity = 1.62;
+        hemiLight.color.setHex(0xe8f7ff);
+        hemiLight.groundColor.setHex(0x88b56d);
+      } else if (state.sceneMode === 'room') {
+        scene.background = new THREE.Color(dark ? 0x261f1a : 0xf6e9d5);
+        scene.fog = new THREE.Fog(dark ? 0x261f1a : 0xf6e9d5, 7.5, 18);
+        keyLight.color.setHex(0xffe8c4);
+        keyLight.intensity = 1.48;
+        hemiLight.color.setHex(0xfff2dc);
+        hemiLight.groundColor.setHex(0xb38a62);
+      } else {
+        scene.background = new THREE.Color(dark ? 0x1a1817 : 0xf8f3eb);
+        scene.fog = null;
+        keyLight.color.setHex(0xfff6e8);
+        keyLight.intensity = 1.48;
+        hemiLight.color.setHex(0xfff9f0);
+        hemiLight.groundColor.setHex(0xcabca8);
+      }
+      sceneLabelEl.textContent = SCENE_LABELS[state.sceneMode] || 'スタジオ';
+      document.querySelectorAll('#scene-group [data-scene]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.scene === state.sceneMode));
+      });
+    }
+
+    // Smooth camera preset transition
+    let camLerp = null;
+    function setCameraPreset(preset, instant = false) {
+      state.cameraPreset = preset;
+      const isAll = state.activeChar === 'all';
+      const distMul = isAll ? 1.88 : 1.08;
+      const targetY = isAll ? 0.40 : preset === 'face' ? 0.60 : 0.44;
+
+      const presets = {
+        iso:   { pos: [1.15 * distMul, 0.90 + (isAll ? 0.22 : 0), 2.48 * distMul], target: [0, targetY, 0] },
+        front: { pos: [0, 0.62 + (isAll ? 0.10 : 0), 2.55 * distMul], target: [0, targetY, 0] },
+        side:  { pos: [2.55 * distMul, 0.68, 0.12], target: [0, targetY, 0] },
+        back:  { pos: [0.25 * distMul, 0.80, -2.62 * distMul], target: [0, targetY, 0] },
+        face:  { pos: [0.22, 0.70, 1.48 * (isAll ? 1.7 : 1)], target: [0, targetY, 0.08] },
+      };
+      const p = presets[preset] || presets.iso;
+      if (instant || prefersReducedMotion) {
+        camera.position.set(...p.pos);
+        controls.target.set(...p.target);
+        controls.update();
+        camLerp = null;
+      } else {
+        camLerp = {
+          toPos: new THREE.Vector3(...p.pos),
+          toTarget: new THREE.Vector3(...p.target),
+        };
+      }
+      document.querySelectorAll('#cam-group [data-cam]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.cam === preset));
+      });
+    }
+
+    function updateInspectorUI() {
+      const spec =
+        state.activeChar === 'all'
+          ? state.catalog.characters[0]
+          : state.entries.get(state.activeChar)?.spec;
+      if (!spec) return;
+
+      const isAll = state.activeChar === 'all';
+      brandDot.style.background = isAll ? '#b94b45' : spec.accentColor;
+
+      document.getElementById('info-name').textContent = isAll ? '全員集合（オリジナル4体）' : spec.name;
+      document.getElementById('info-category').textContent = isAll ? '和菓子2体 ＋ 森の小動物2体' : spec.categoryLabel;
+      document.getElementById('info-personality').textContent = isAll
+        ? '全モデル共通の6モーフ・5内蔵アニメーション仕様で、どのゲームにも統一インターフェースで移植できます。'
+        : spec.personality;
+      document.getElementById('info-motif').textContent = isAll ? 'いちご大福 / みたらし / シマエナガ / 森リス' : spec.motif;
+      document.getElementById('info-accessory').textContent = isAll ? '苺 / 角切りバター / 赤い木の実 / どんぐり帽' : spec.headAccessory;
+      document.getElementById('info-proportions').textContent = isAll ? '2.0〜2.4頭身（基準高さ 1.0m）' : spec.proportions;
+      document.getElementById('info-island').textContent = spec.dailySceneFit.island;
+      document.getElementById('info-room').textContent = spec.dailySceneFit.room;
+
+      const paletteGrid = document.getElementById('palette-grid');
+      paletteGrid.innerHTML = '';
+      for (const sw of spec.palette) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch-btn';
+        btn.innerHTML = `
+          <span class="swatch-dot" style="background:${sw.hex}" aria-hidden="true"></span>
+          <span class="swatch-meta">
+            <span class="swatch-role">${sw.role}</span>
+            <span class="swatch-hex">${sw.hex}</span>
+          </span>
+        `;
+        btn.addEventListener('click', () => {
+          navigator.clipboard?.writeText(sw.hex).catch(() => {});
+          showToast(`${sw.role} (${sw.hex}) をコピーしました`);
+        });
+        paletteGrid.appendChild(btn);
+      }
+
+      const dl = document.getElementById('dl-current');
+      dl.href = spec.modelFile;
+      dl.download = `${spec.id}.glb`;
+      document.getElementById('dl-current-label').textContent = `${spec.id}.glb をダウンロード`;
+
+      // Update bottom caption with active expression notes
+      const exprText = spec.expressions[state.expression] || '';
+      exprCaptionEl.textContent = isAll
+        ? `全員一括プレビュー中（表情: ${state.expression}）· キャラをタップでもちっと弾む`
+        : `${spec.shortName}｜${exprText}`;
+    }
+
+    function applyActiveCharacterLayout(instantCam = false) {
+      const ids = state.catalog.characters.map((c) => c.id);
+      const isAll = state.activeChar === 'all';
+      const groupCoords = [
+        { x: -1.42, z: -0.18, ry: 0.24 },
+        { x: -0.48, z: 0.14, ry: 0.08 },
+        { x: 0.48, z: 0.14, ry: -0.08 },
+        { x: 1.42, z: -0.18, ry: -0.24 },
+      ];
+
+      ids.forEach((id, i) => {
+        const entry = state.entries.get(id);
+        if (!entry) return;
+        if (isAll) {
+          entry.root.visible = true;
+          entry.root.position.set(groupCoords[i].x, 0, groupCoords[i].z);
+          entry.root.rotation.set(0, groupCoords[i].ry, 0);
+        } else {
+          entry.root.visible = id === state.activeChar;
+          entry.root.position.set(0, 0, 0);
+          entry.root.rotation.set(0, 0, 0);
+        }
+      });
+
+      document.querySelectorAll('#char-bar [data-char]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.char === state.activeChar));
+      });
+      updateInspectorUI();
+      setCameraPreset(state.cameraPreset, instantCam);
+    }
+
+    function getActiveControllers() {
+      if (state.activeChar === 'all') {
+        return Array.from(state.entries.values()).map((e) => e.controller);
+      }
+      const e = state.entries.get(state.activeChar);
+      return e ? [e.controller] : [];
+    }
+
+    function syncAllControllers() {
+      for (const entry of state.entries.values()) {
+        entry.controller.setExpression(state.expression);
+        entry.controller.setAutoBlink(state.autoBlink);
+        entry.controller.setTalkMode(state.talkMode);
+        entry.controller.setIdleMotion(!prefersReducedMotion);
+      }
+      document.querySelectorAll('#action-bar [data-expr]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.expr === state.expression));
+      });
+      document.getElementById('btn-talk').setAttribute('aria-pressed', String(state.talkMode === 'talk'));
+      document.getElementById('btn-chomp').setAttribute('aria-pressed', String(state.talkMode === 'chomp'));
+      document.getElementById('btn-mic').setAttribute('aria-pressed', String(state.talkMode === 'mic'));
+      const autoBtn = document.getElementById('btn-auto-blink');
+      autoBtn.setAttribute('aria-pressed', String(state.autoBlink));
+      autoBtn.textContent = state.autoBlink ? '自動瞬き ON' : '自動瞬き OFF';
+      updateInspectorUI();
+    }
+
+    function applyShadingToAll(mode) {
+      state.shadingMode = mode;
+      for (const entry of state.entries.values()) {
+        applyCharacterShadingMode(entry.root, mode, THREE, toonGradient);
+      }
+      document.querySelectorAll('#shading-group [data-shading]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.shading === mode));
+      });
+    }
+
+    // =========================================================================
+    // Microphone Lip-Sync Support (Optional Live Audio Mouth Flap!)
+    // =========================================================================
+    let micStream = null;
+    let micAnalyser = null;
+    let micData = null;
+
+    async function toggleMicMode() {
+      if (state.talkMode === 'mic') {
+        stopMic();
+        state.talkMode = 'off';
+        syncAllControllers();
+        showToast('マイク連動をオフにしました');
+        return;
+      }
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const ctx = new AudioContext();
+        const src = ctx.createMediaStreamSource(micStream);
+        micAnalyser = ctx.createAnalyser();
+        micAnalyser.fftSize = 256;
+        src.connect(micAnalyser);
+        micData = new Uint8Array(micAnalyser.frequencyBinCount);
+        state.talkMode = 'mic';
+        syncAllControllers();
+        showToast('マイクに向かって話すと口がパクパク動きます！');
+      } catch {
+        showToast('マイク許可が得られませんでした（口パクパクモードをお試しください）');
+      }
+    }
+
+    function stopMic() {
+      if (micStream) {
+        micStream.getTracks().forEach((t) => t.stop());
+        micStream = null;
+      }
+      micAnalyser = null;
+      micData = null;
+    }
+
+    // =========================================================================
+    // Interactive Tap-to-Squish Raycasting & Gentle Gaze Follow
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    let downPos = null;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downPos = { x: e.clientX, y: e.clientY };
+      camLerp = null;
+    });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      const nx = (e.clientX / window.innerWidth) * 2 - 1;
+      const ny = (e.clientY / window.innerHeight) * 2 - 1;
+      for (const entry of state.entries.values()) {
+        entry.controller.setLookTarget(nx * 0.7, ny * 0.5);
+      }
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!downPos) return;
+      const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      downPos = null;
+      if (moved > 8) return; // Dragging OrbitControls, not a tap
+
+      pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const visibleRoots = Array.from(state.entries.values())
+        .filter((en) => en.root.visible)
+        .map((en) => en.root);
+      const hits = raycaster.intersectObjects(visibleRoots, true);
+      if (hits.length > 0) {
+        let hitObj = hits[0].object;
+        for (const en of state.entries.values()) {
+          let cur = hitObj;
+          while (cur) {
+            if (cur === en.root) {
+              en.controller.triggerSquish(0.95);
+              en.controller.triggerBlink(false);
+              showToast(`${en.spec.shortName}「ぷにっ♪」`);
+              return;
+            }
+            cur = cur.parent;
+          }
+        }
+      }
+    });
+
+    // =========================================================================
+    // UI Event Bindings
+    // =========================================================================
+    toggleInspectorBtn.addEventListener('click', () => {
+      inspectorEl.hidden = !inspectorEl.hidden;
+      toggleInspectorBtn.setAttribute('aria-expanded', String(!inspectorEl.hidden));
+    });
+
+    document.getElementById('btn-scene-cycle').addEventListener('click', () => {
+      const idx = (SCENE_ORDER.indexOf(state.sceneMode) + 1) % SCENE_ORDER.length;
+      state.sceneMode = SCENE_ORDER[idx];
+      updateSceneBackdrop();
+      showToast(`背景を「${SCENE_LABELS[state.sceneMode]}」に切り替えました`);
+    });
+
+    document.querySelectorAll('#scene-group [data-scene]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.sceneMode = btn.dataset.scene;
+        updateSceneBackdrop();
+      });
+    });
+
+    document.querySelectorAll('#char-bar [data-char]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeChar = btn.dataset.char;
+        applyActiveCharacterLayout(false);
+        getActiveControllers().forEach((c) => c.triggerSquish(0.55));
+      });
+    });
+
+    document.querySelectorAll('#action-bar [data-expr]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.expression = btn.dataset.expr;
+        syncAllControllers();
+        getActiveControllers().forEach((c) => c.triggerSquish(0.45));
+      });
+    });
+
+    document.getElementById('btn-talk').addEventListener('click', () => {
+      stopMic();
+      state.talkMode = state.talkMode === 'talk' ? 'off' : 'talk';
+      clearMouthSliderOverride();
+      syncAllControllers();
+    });
+
+    document.getElementById('btn-chomp').addEventListener('click', () => {
+      stopMic();
+      state.talkMode = state.talkMode === 'chomp' ? 'off' : 'chomp';
+      clearMouthSliderOverride();
+      syncAllControllers();
+    });
+
+    document.getElementById('btn-mic').addEventListener('click', toggleMicMode);
+
+    document.getElementById('btn-blink-now').addEventListener('click', () => {
+      clearBlinkSliderOverride();
+      getActiveControllers().forEach((c) => c.triggerBlink(true));
+    });
+
+    document.getElementById('btn-squish-now').addEventListener('click', () => {
+      clearSquishSliderOverride();
+      getActiveControllers().forEach((c) => c.triggerSquish(1.0));
+    });
+
+    document.getElementById('btn-auto-blink').addEventListener('click', () => {
+      state.autoBlink = !state.autoBlink;
+      syncAllControllers();
+    });
+
+    // Manual morph inspection sliders
+    const sliderMouth = document.getElementById('slider-mouth');
+    const sliderBlink = document.getElementById('slider-blink');
+    const sliderSquish = document.getElementById('slider-squish');
+    const valMouth = document.getElementById('val-mouth');
+    const valBlink = document.getElementById('val-blink');
+    const valSquish = document.getElementById('val-squish');
+
+    function clearMouthSliderOverride() {
+      valMouth.textContent = '自動';
+      for (const e of state.entries.values()) e.controller.setMouthOverride(null);
+    }
+    function clearBlinkSliderOverride() {
+      valBlink.textContent = '自動';
+      for (const e of state.entries.values()) e.controller.setBlinkOverride(null);
+    }
+    function clearSquishSliderOverride() {
+      valSquish.textContent = '自動';
+      for (const e of state.entries.values()) e.controller.setSquishOverride(null);
+    }
+
+    sliderMouth.addEventListener('input', () => {
+      const v = Number(sliderMouth.value) / 100;
+      valMouth.textContent = `${sliderMouth.value}%`;
+      for (const e of state.entries.values()) e.controller.setMouthOverride(v);
+    });
+    sliderBlink.addEventListener('input', () => {
+      const v = Number(sliderBlink.value) / 100;
+      valBlink.textContent = `${sliderBlink.value}%`;
+      for (const e of state.entries.values()) e.controller.setBlinkOverride(v);
+    });
+    sliderSquish.addEventListener('input', () => {
+      const v = Number(sliderSquish.value) / 100;
+      valSquish.textContent = `${sliderSquish.value}%`;
+      for (const e of state.entries.values()) e.controller.setSquishOverride(v);
+    });
+
+    document.getElementById('btn-reset-morphs').addEventListener('click', () => {
+      sliderMouth.value = '0';
+      sliderBlink.value = '0';
+      sliderSquish.value = '0';
+      clearMouthSliderOverride();
+      clearBlinkSliderOverride();
+      clearSquishSliderOverride();
+      showToast('モーフ手動上書きを解除しました');
+    });
+
+    document.querySelectorAll('#shading-group [data-shading]').forEach((btn) => {
+      btn.addEventListener('click', () => applyShadingToAll(btn.dataset.shading));
+    });
+
+    document.querySelectorAll('#cam-group [data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam, false));
+    });
+
+    const spinBtn = document.getElementById('btn-spin');
+    spinBtn.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      spinBtn.setAttribute('aria-pressed', String(controls.autoRotate));
+    });
+
+    document.querySelectorAll('#theme-group [data-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // Bootstrap: Load Catalog + All 4 Standalone .glb Models
+    // =========================================================================
+    async function init() {
+      applyTheme(getStoredTheme());
+      updateSceneBackdrop();
+
+      const resp = await fetch('./catalog.json');
+      state.catalog = await resp.json();
+
+      const gltfLoader = new GLTFLoader();
+      const chars = state.catalog.characters;
+      let loadedCount = 0;
+
+      for (let i = 0; i < chars.length; i++) {
+        const spec = chars[i];
+        const gltf = await gltfLoader.loadAsync(spec.modelFile);
+        const root = gltf.scene;
+        root.traverse((obj) => {
+          if (obj.isMesh) {
+            const n = obj.name || '';
+            const isFlushFace =
+              n.startsWith('Eye') ||
+              n.startsWith('Brow') ||
+              n.startsWith('Cheek') ||
+              n.startsWith('Mouth') ||
+              n.startsWith('Tongue') ||
+              n.startsWith('Beak') ||
+              n === 'Nose';
+            obj.castShadow = !isFlushFace;
+            obj.receiveShadow = !isFlushFace;
+          }
+        });
+        charactersRoot.add(root);
+
+        const controller = new MochiCharacterController(root, {
+          autoBlink: state.autoBlink,
+          talkMode: state.talkMode,
+          expression: state.expression,
+          phaseOffset: i * 1.15,
+        });
+
+        state.entries.set(spec.id, {
+          spec,
+          root,
+          controller,
+          animations: gltf.animations || [],
+        });
+
+        loadedCount++;
+        loaderFill.style.width = `${Math.round((loadedCount / chars.length) * 100)}%`;
+        loaderText.textContent = `${loadedCount} / ${chars.length} モデル (${spec.shortName})`;
+      }
+
+      applyShadingToAll(state.shadingMode);
+      syncAllControllers();
+
+      // Optional URL overrides for deterministic inspection
+      if (params.has('mouth')) {
+        const v = Number(params.get('mouth'));
+        if (!Number.isNaN(v)) {
+          sliderMouth.value = String(Math.round(v * 100));
+          valMouth.textContent = `${sliderMouth.value}%`;
+          for (const e of state.entries.values()) e.controller.setMouthOverride(v);
+        }
+      }
+      if (params.has('blink')) {
+        const v = Number(params.get('blink'));
+        if (!Number.isNaN(v)) {
+          sliderBlink.value = String(Math.round(v * 100));
+          valBlink.textContent = `${sliderBlink.value}%`;
+          for (const e of state.entries.values()) e.controller.setBlinkOverride(v);
+        }
+      }
+      if (params.has('squish')) {
+        const v = Number(params.get('squish'));
+        if (!Number.isNaN(v)) {
+          sliderSquish.value = String(Math.round(v * 100));
+          valSquish.textContent = `${sliderSquish.value}%`;
+          for (const e of state.entries.values()) e.controller.setSquishOverride(v);
+        }
+      }
+
+      applyActiveCharacterLayout(true);
+
+      // Expose clean programmatic API for external embeds or automated testing
+      window.__MOCHI_VIEWER__ = {
+        setChar(id, cam = state.cameraPreset) {
+          state.activeChar = id;
+          state.cameraPreset = cam;
+          applyActiveCharacterLayout(true);
+        },
+        setExpr(expr) {
+          state.expression = expr;
+          syncAllControllers();
+        },
+        setScene(s) {
+          state.sceneMode = s;
+          updateSceneBackdrop();
+        },
+        setShading(m) {
+          applyShadingToAll(m);
+        },
+        setMorphOverrides({ blink = null, mouthOpen = null, squish = null } = {}) {
+          for (const e of state.entries.values()) {
+            e.controller.setBlinkOverride(blink);
+            e.controller.setMouthOverride(mouthOpen);
+            e.controller.setSquishOverride(squish);
+          }
+        },
+        setPanelOpen(open) {
+          inspectorEl.hidden = !open;
+          toggleInspectorBtn.setAttribute('aria-expanded', String(open));
+        },
+        setTalkMode(m) {
+          state.talkMode = m;
+          syncAllControllers();
+        },
+        getLoadedStats() {
+          return Array.from(state.entries.entries()).map(([id, e]) => ({
+            id,
+            morphMeshes: e.controller.morphMeshes.length,
+            animations: e.animations.map((a) => a.name),
+          }));
+        },
+      };
+
+      // Step once immediately so first rendered frame reflects initial URL params
+      for (const e of state.entries.values()) e.controller.update(0.016);
+
+      loaderEl.classList.add('hidden');
+      requestAnimationFrame(animate);
+    }
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      lastTime = now;
+
+      // Update live mic RMS if mic mode is active
+      if (state.talkMode === 'mic' && micAnalyser && micData) {
+        micAnalyser.getByteTimeDomainData(micData);
+        let sum = 0;
+        for (let i = 0; i < micData.length; i++) {
+          const d = (micData[i] - 128) / 128;
+          sum += d * d;
+        }
+        const rms = Math.sqrt(sum / micData.length);
+        const level = Math.min(1, Math.max(0, (rms - 0.015) * 7.5));
+        for (const e of state.entries.values()) {
+          e.controller.setExternalMouthLevel(level);
+        }
+      }
+
+      for (const entry of state.entries.values()) {
+        if (entry.root.visible) {
+          entry.controller.update(dt);
+        }
+      }
+
+      if (camLerp) {
+        const k = 1 - Math.exp(-dt * 8);
+        camera.position.lerp(camLerp.toPos, k);
+        controls.target.lerp(camLerp.toTarget, k);
+        if (camera.position.distanceTo(camLerp.toPos) < 0.01) {
+          camLerp = null;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    init().catch((err) => {
+      console.error(err);
+      loaderText.textContent = `読み込みエラー: ${err.message}`;
+    });
+  </script>
+</body>
+</html>

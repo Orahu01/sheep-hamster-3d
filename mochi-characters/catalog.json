@@ -1,0 +1,185 @@
+{
+  "schemaVersion": "1.0.0",
+  "packName": "Mochi Healing 3D Characters (Original Standalone Pack)",
+  "standard": {
+    "format": "glTF 2.0 Binary (.glb)",
+    "upAxis": "+Y",
+    "forwardAxis": "+Z",
+    "pivot": "Bottom center of feet (0, 0, 0)",
+    "unitHeightMeters": 1.0,
+    "morphTargets": [
+      {
+        "name": "blink",
+        "range": [0, 1],
+        "description": "両目の自然な瞬き（0: 開く / 1: 閉じる）"
+      },
+      {
+        "name": "mouthOpen",
+        "range": [0, 1],
+        "description": "口パクパク・リップシンク用（0: 閉じ / 1: 全開＋舌が見える）"
+      },
+      {
+        "name": "happy",
+        "range": [0, 1],
+        "description": "喜び表情（にっこり弧の目 ◠ ◠・上がったほっぺ・笑顔）"
+      },
+      {
+        "name": "sleepy",
+        "range": [0, 1],
+        "description": "眠い表情（とろ〜ん半目・たれ眉・小さな眠り口）"
+      },
+      {
+        "name": "pout",
+        "range": [0, 1],
+        "description": "すねる表情（ぷっくり頬・きりっと下がり眉・への字口）"
+      },
+      {
+        "name": "squish",
+        "range": [0, 1],
+        "description": "もちもち弾力スクイッシュ（足元固定で上下にぷにっと縮み横に広がる）"
+      }
+    ],
+    "embeddedAnimations": [
+      "Idle_Breath_Blink",
+      "Talk_PakuPaku",
+      "Expr_Happy",
+      "Expr_Sleepy",
+      "Expr_Pout"
+    ],
+    "copyrightGuard": {
+      "noGrayHamster": true,
+      "noWhiteRiceCostume": true,
+      "noGreenNoriWaistband": true
+    }
+  },
+  "characters": [
+    {
+      "id": "mochifuku",
+      "name": "いちごもちふく",
+      "shortName": "もちふく",
+      "englishName": "Mochifuku",
+      "category": "wagashi",
+      "categoryLabel": "和菓子・スイーツ系",
+      "motif": "桜ピンクのいちご大福のもち妖精",
+      "headAccessory": "つやつや苺ベリー＋双葉ヘタ",
+      "proportions": "2.2頭身・ぽってり雫もちフォルム",
+      "personality": "甘えん坊でのんびり屋。おやつタイムとお昼寝がだいすき。",
+      "dailySceneFit": {
+        "island": "島のベリー畑や白い砂浜で、ぽよぽよ跳ねながらお散歩する姿が映えます。",
+        "room": "あたたかい木の床やラグの上で、お茶のお供みたいにちょこんと座って馴染みます。"
+      },
+      "modelFile": "./models/mochifuku.glb",
+      "accentColor": "#E84C5C",
+      "palette": [
+        { "role": "もちボディ（桜ピンク）", "hex": "#FDE7EC" },
+        { "role": "下部グラデ（もも色）", "hex": "#F7C5D2" },
+        { "role": "頭・苺ベリー", "hex": "#E84C5C" },
+        { "role": "ヘタ・双葉", "hex": "#66B36D" },
+        { "role": "ほっぺチーク", "hex": "#FF93A8" },
+        { "role": "目・眉・口（小豆茶）", "hex": "#4A2C2A" }
+      ],
+      "expressions": {
+        "normal": "うるうる丸目とにっこり小口。もちっと落ち着いた癒やし顔。",
+        "happy": "両目がにっこり弧（◠ ◠）になり、ほっぺがぽわっと上がって大喜び！",
+        "sleepy": "まぶたがとろ〜んと半分下がり、ふんわり小さな「o」の寝ぼけ口。",
+        "pout": "ほっぺがぷくーっと膨らみ、眉がくいっと寄った可愛い「へ」の字口。"
+      }
+    },
+    {
+      "id": "mitaran",
+      "name": "バタみたらん",
+      "shortName": "みたらん",
+      "englishName": "Mitaran",
+      "category": "wagashi",
+      "categoryLabel": "和菓子・スイーツ系",
+      "motif": "こんがり焼きみたらしだんご＆とろけるバターの妖精",
+      "headAccessory": "とろけかけ角切りバター＋ミントの小葉",
+      "proportions": "2.3頭身・もっちり二段だんごフォルム",
+      "personality": "食いしん坊で元気いっぱい。お料理の香りをかぐと口がパクパク動いちゃう。",
+      "dailySceneFit": {
+        "island": "日差しを浴びた黄金のみたらし艶とバター色が、島の南国・森カフェの空気にぴったり。",
+        "room": "キッチンのそばや食卓の近くに置くと、焼きたておやつのように部屋がぽかぽかします。"
+      },
+      "modelFile": "./models/mitaran.glb",
+      "accentColor": "#C6671E",
+      "palette": [
+        { "role": "焼きだんご生地", "hex": "#FFF1D6" },
+        { "role": "こんがり焼き色", "hex": "#E6B87C" },
+        { "role": "みたらし艶ダレ", "hex": "#B85C18" },
+        { "role": "頭・角切りバター", "hex": "#FFE373" },
+        { "role": "添えミント葉", "hex": "#5BA869" },
+        { "role": "目・眉・口（焦がし茶）", "hex": "#432617" }
+      ],
+      "expressions": {
+        "normal": "つやつやタレの下でキラキラ瞳。いつでももぐもぐ準備万端。",
+        "happy": "満面の笑顔でバターがぷるんと揺れる、ごちそう待機フェイス！",
+        "sleepy": "お腹いっぱいでうとうと…まぶたが重たそうなぽかぽか顔。",
+        "pout": "おやつ待ちでほっぺをぷくっと膨らませた甘えすね顔。"
+      }
+    },
+    {
+      "id": "yukimaru",
+      "name": "ベリーゆきまる",
+      "shortName": "ゆきまる",
+      "englishName": "Yukimaru",
+      "category": "forest",
+      "categoryLabel": "森の小動物系",
+      "motif": "まんまる雪玉みたいなシマエナガの小鳥",
+      "headAccessory": "赤い森の木の実（ベリー2粒）＋小さな若葉",
+      "proportions": "2.0頭身・ころころ雪玉小鳥フォルム（可動くちばし付き）",
+      "personality": "おっとりマイペースだけどおしゃべり好き。小さなくちばしでぴよぴよ鳴く。",
+      "dailySceneFit": {
+        "island": "森の小枝や島の草原で、真っ白な丸ボディと赤い木の実が爽やかに映えます。",
+        "room": "窓辺やクッションの上で翼をぱたぱたさせながら、のんびり日向ぼっこにぴったり。"
+      },
+      "modelFile": "./models/yukimaru.glb",
+      "accentColor": "#D94B4B",
+      "palette": [
+        { "role": "ふわ雪ボディ（暖白）", "hex": "#FFFDF8" },
+        { "role": "翼・尾羽（カフェラテ）", "hex": "#8B6653" },
+        { "role": "羽先アクセント（ココア）", "hex": "#5A3F33" },
+        { "role": "頭・森の赤い実", "hex": "#D94B4B" },
+        { "role": "若葉パーツ", "hex": "#6DB263" },
+        { "role": "くちばし＆足", "hex": "#F4A948" }
+      ],
+      "expressions": {
+        "normal": "つぶらな瞳とちょこんとくちばし。上下くちばしがぴよぴよ開閉します。",
+        "happy": "にっこり目の弧と羽ぱたぱた！嬉しくて歌いたくなるごきげん顔。",
+        "sleepy": "ふわふわ膨らんで半目のうとうと顔。くちばしも小さくぽかん。",
+        "pout": "眉をきゅっと寄せて、羽も少しすね気味なツンデレ小鳥顔。"
+      }
+    },
+    {
+      "id": "kororisu",
+      "name": "どんぐりころりす",
+      "shortName": "ころりす",
+      "englishName": "Kororisu",
+      "category": "forest",
+      "categoryLabel": "森の小動物系",
+      "motif": "ほっぺぷっくり・大きな巻きしっぽの森リス",
+      "headAccessory": "編み目模様のどんぐりベレー帽＋若葉",
+      "proportions": "2.4頭身・まんまるほっぺ＆ふさふさ大しっぽフォルム",
+      "personality": "好奇心いっぱいの探検家。島の木の実や食材を見つけるのが得意。",
+      "dailySceneFit": {
+        "island": "森の木陰や島の小道で、どんぐり帽子と大きな尻尾を揺らして歩く姿が最高に自然。",
+        "room": "木製家具やナチュラルインテリアに溶け込むシナモン＆クリームの温もりカラー。"
+      },
+      "modelFile": "./models/kororisu.glb",
+      "accentColor": "#C47A42",
+      "palette": [
+        { "role": "シナモンブラウン毛並み", "hex": "#D9935B" },
+        { "role": "バニラクリームお腹・頬", "hex": "#FFF2DC" },
+        { "role": "背中・尾の縞（ココア）", "hex": "#7B4727" },
+        { "role": "頭・どんぐり帽子", "hex": "#8B5530" },
+        { "role": "帽子の若葉", "hex": "#70B462" },
+        { "role": "ほっぺチーク", "hex": "#F48C78" }
+      ],
+      "expressions": {
+        "normal": "丸いお耳とぷっくりほっぺの元気な相棒フェイス。",
+        "happy": "目がにっこり弧になり、尻尾も大きく揺れるワクワク顔！",
+        "sleepy": "どんぐり帽子の下でこっくり居眠りしそうなとろけ顔。",
+        "pout": "ほっぺを木の実みたいにパンパンに膨らませたぷくすね顔。"
+      }
+    }
+  ]
+}
