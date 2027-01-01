@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const saved = localStorage.getItem('color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch {}
+  </script>
+  <title>ひつじハムスター 3Dモデル</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f2efe9, #15171b);
+      --surface: light-dark(rgba(255, 255, 255, 0.78), rgba(28, 31, 37, 0.80));
+      --surface-solid: light-dark(#ffffff, #1e2128);
+      --border: light-dark(rgba(20, 22, 26, 0.12), rgba(255, 255, 255, 0.14));
+      --fg: light-dark(#1a1d21, #f2f4f8);
+      --muted: light-dark(#5c6370, #a0a8b8);
+      --accent: light-dark(#2e6b46, #57b57c);
+      --accent-fg: light-dark(#ffffff, #0e1a12);
+      --shadow: light-dark(0 8px 28px rgba(20, 22, 26, 0.12), 0 10px 32px rgba(0, 0, 0, 0.45));
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #stage canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* Compact floating header (< 10% viewport height) */
+    .top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+      pointer-events: none;
+      z-index: 10;
+    }
+    .glass-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      color: var(--fg);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      transition: transform 120ms ease, opacity 120ms ease;
+    }
+    .icon-btn:active { transform: scale(0.96); }
+
+    /* Loading overlay */
+    #loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: var(--bg);
+      z-index: 20;
+      transition: opacity 260ms ease;
+    }
+    #loader.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .progress-track {
+      width: min(220px, 65vw);
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      width: 8%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 120ms ease;
+    }
+    #loader-text {
+      font-size: 13px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Compact floating bottom dock */
+    .bottom-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 6px max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      pointer-events: none;
+      z-index: 10;
+    }
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      transition: opacity 400ms ease;
+    }
+    .hint.fade { opacity: 0; }
+    .dock-bar {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      max-width: min(680px, 100%);
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 6px;
+      border-radius: 16px;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .dock-bar::-webkit-scrollbar { display: none; }
+    .view-btn {
+      flex: 0 0 auto;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--fg);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms, color 140ms, transform 100ms;
+    }
+    .view-btn:active { transform: scale(0.95); }
+    .view-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 600;
+    }
+    @media (max-width: 430px) {
+      .dock-bar { gap: 3px; padding: 5px; }
+      .view-btn { padding: 7px 8px; font-size: 12px; }
+    }
+    .divider {
+      flex: 0 0 auto;
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+
+    /* Native Popover secondary menu */
+    #menu-panel {
+      margin: 0;
+      inset: auto;
+      top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+      right: max(12px, env(safe-area-inset-right));
+      width: min(296px, calc(100vw - 24px));
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--fg);
+      box-shadow: var(--shadow);
+    }
+    @supports not selector(:popover-open) {
+      [popover]:not(.\:popover-open) { display: none; }
+    }
+    #menu-panel:is(:popover-open, .\:popover-open) {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .menu-section-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0 0 6px 0;
+    }
+    .menu-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .menu-chip {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 6px;
+      border-radius: 10px;
+      cursor: pointer;
+      text-align: center;
+    }
+    .menu-chip[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .dl-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-decoration: none;
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: opacity 120ms;
+    }
+    .dl-link:hover { opacity: 0.85; }
+    .dl-sub {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .meta-note {
+      font-size: 11px;
+      color: var(--muted);
+      margin: 0;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" role="application" aria-label="ひつじハムスター 3Dモデルビューワー"></div>
+
+  <div id="loader">
+    <div style="font-size: 15px; font-weight: 600;">3Dモデルを読み込み中…</div>
+    <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+    <div id="loader-text">0%</div>
+  </div>
+
+  <header class="top-bar">
+    <div class="glass-pill">
+      <span class="dot" aria-hidden="true"></span>
+      <span>ひつじハムスター 3D</span>
+    </div>
+    <button
+      type="button"
+      class="glass-pill icon-btn"
+      commandfor="menu-panel"
+      command="toggle-popover"
+      aria-controls="menu-panel"
+      aria-label="表示設定と3Dモデルダウンロード"
+    >
+      <span>設定・保存</span>
+    </button>
+  </header>
+
+  <section id="menu-panel" popover aria-label="表示設定とダウンロード">
+    <div>
+      <p class="menu-section-title">表示モード</p>
+      <div class="menu-grid" id="mode-group">
+        <button type="button" class="menu-chip" data-mode="pbr" aria-pressed="true">リアル質感</button>
+        <button type="button" class="menu-chip" data-mode="clay" aria-pressed="false">クレイ</button>
+        <button type="button" class="menu-chip" data-mode="wire" aria-pressed="false">ワイヤー</button>
+      </div>
+    </div>
+
+    <div>
+      <p class="menu-section-title">背景テーマ</p>
+      <div class="menu-grid" id="theme-group">
+        <button type="button" class="menu-chip" data-theme="system" aria-pressed="true">自動</button>
+        <button type="button" class="menu-chip" data-theme="light" aria-pressed="false">ライト</button>
+        <button type="button" class="menu-chip" data-theme="dark" aria-pressed="false">ダーク</button>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+      <p class="menu-section-title">3Dデータ保存</p>
+      <a class="dl-link" href="./models/sheep_hamster_plushie.glb" download="sheep_hamster_plushie.glb">
+        <span>GLB（色・質感つき）</span>
+        <span class="dl-sub">6.1 MB</span>
+      </a>
+      <a class="dl-link" href="./models/sheep_hamster_plushie_120mm.stl" download="sheep_hamster_plushie_120mm.stl">
+        <span>STL（3Dプリント用）</span>
+        <span class="dl-sub">5.7 MB</span>
+      </a>
+    </div>
+
+    <p class="meta-note">20パーツ・約11.8万ポリゴン · 実寸 8.8 × 12.0 × 7.5 cm</p>
+  </section>
+
+  <nav class="bottom-dock" aria-label="視点コントロール">
+    <div id="hint" class="hint">1本指で360°回転 · 2本指で拡大縮小 · ダブルタップで正面</div>
+    <div class="dock-bar" id="angle-bar">
+      <button type="button" class="view-btn" data-view="iso" aria-pressed="true">斜め</button>
+      <button type="button" class="view-btn" data-view="front" aria-pressed="false">正面</button>
+      <button type="button" class="view-btn" data-view="back" aria-pressed="false">背面</button>
+      <button type="button" class="view-btn" data-view="left" aria-pressed="false">左</button>
+      <button type="button" class="view-btn" data-view="right" aria-pressed="false">右</button>
+      <button type="button" class="view-btn" data-view="top" aria-pressed="false">上</button>
+      <button type="button" class="view-btn" data-view="bottom" aria-pressed="false">底面</button>
+      <span class="divider" aria-hidden="true"></span>
+      <button type="button" class="view-btn" id="btn-spin" aria-pressed="true">回転</button>
+    </div>
+  </nav>
+
+  <script type="module">
+    // Feature-detected polyfills for Invoker Commands & Popover API (Modern Web Guidance)
+    if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+      import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js').catch(() => {});
+    }
+    if (!('commandForElement' in HTMLButtonElement.prototype)) {
+      import('https://esm.run/invokers-polyfill').catch(() => {});
+    }
+
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const stage = document.getElementById('stage');
+    const loaderEl = document.getElementById('loader');
+    const fillEl = document.getElementById('progress-fill');
+    const loaderText = document.getElementById('loader-text');
+    const hintEl = document.getElementById('hint');
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.62;
+
+    // 3-point soft studio lighting
+    const hemi = new THREE.HemisphereLight(0xfffaf0, 0xb8b2a6, 0.85);
+    scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff7eb, 1.55);
+    key.position.set(0.20, 0.30, 0.28);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 0.05;
+    key.shadow.camera.far = 1.2;
+    const d = 0.14;
+    key.shadow.camera.left = -d;
+    key.shadow.camera.right = d;
+    key.shadow.camera.top = d;
+    key.shadow.camera.bottom = -d;
+    key.shadow.bias = -0.0005;
+    scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0xdce8ff, 0.65);
+    fill.position.set(-0.24, 0.14, 0.18);
+    scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xfff2d6, 0.88);
+    rim.position.set(0.05, 0.22, -0.28);
+    scene.add(rim);
+
+    // Subtle soft contact shadow plane under feet
+    const shadowPlane = new THREE.Mesh(
+      new THREE.CircleGeometry(0.095, 48),
+      new THREE.ShadowMaterial({ opacity: 0.18 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.0005;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+
+    const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.005, 5.0);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.enablePan = false;
+    controls.minDistance = 0.14;
+    controls.maxDistance = 0.55;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.6;
+
+    // Theme management synced with <meta name="color-scheme">
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    const mediaDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+    function getEffectiveDark() {
+      const content = metaScheme.content;
+      if (content === 'dark') return true;
+      if (content === 'light') return false;
+      return mediaDark.matches;
+    }
+
+    function applyCanvasTheme() {
+      const dark = getEffectiveDark();
+      scene.background = new THREE.Color(dark ? 0x15171b : 0xf2efe9);
+      shadowPlane.material.opacity = dark ? 0.34 : 0.16;
+      const stored = (() => { try { return localStorage.getItem('color-scheme'); } catch { return null; } })();
+      const active = stored === 'light' || stored === 'dark' ? stored : 'system';
+      document.querySelectorAll('#theme-group button').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.theme === active));
+      });
+    }
+
+    document.getElementById('theme-group').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-theme]');
+      if (!btn) return;
+      const choice = btn.dataset.theme;
+      try {
+        if (choice === 'system') localStorage.removeItem('color-scheme');
+        else localStorage.setItem('color-scheme', choice);
+      } catch {}
+      metaScheme.content = choice === 'system' ? 'light dark' : choice;
+      applyCanvasTheme();
+    });
+    mediaDark.addEventListener('change', applyCanvasTheme);
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'color-scheme') {
+        metaScheme.content = e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'light dark';
+        applyCanvasTheme();
+      }
+    });
+    applyCanvasTheme();
+
+    // Model loading & shading modes
+    let center = new THREE.Vector3(0, 0.06, 0);
+    let radius = 0.075;
+    const origMaterials = new Map();
+    const clayMaterial = new THREE.MeshStandardMaterial({
+      color: 0xc2b8ae,
+      roughness: 0.72,
+      metalness: 0.02,
+    });
+    let loadedModel = null;
+
+    function fitDistForAspect(mult = 3.55) {
+      const aspect = window.innerWidth / window.innerHeight;
+      // Give generous vertical & horizontal margin on portrait phones
+      const portraitBoost = aspect < 0.85 ? (0.85 / Math.max(aspect, 0.42)) * 0.74 : 1.0;
+      return radius * mult * Math.max(1.0, portraitBoost);
+    }
+
+    let animGoal = null;
+    const PRESETS = {
+      iso:    new THREE.Vector3(0.55,  0.18,  0.82).normalize(),
+      front:  new THREE.Vector3(0.00,  0.04,  1.00).normalize(),
+      back:   new THREE.Vector3(0.00,  0.06, -1.00).normalize(),
+      left:   new THREE.Vector3(1.00,  0.04,  0.00).normalize(),
+      right:  new THREE.Vector3(-1.00, 0.04,  0.00).normalize(),
+      top:    new THREE.Vector3(0.00,  0.98,  0.18).normalize(),
+      bottom: new THREE.Vector3(0.00, -0.98,  0.18).normalize(),
+    };
+
+    function moveCameraTo(name, immediate = false) {
+      const dir = PRESETS[name] || PRESETS.iso;
+      const goalPos = center.clone().addScaledVector(dir, fitDistForAspect());
+      if (immediate) {
+        camera.position.copy(goalPos);
+        controls.target.copy(center);
+        controls.update();
+        animGoal = null;
+      } else {
+        animGoal = { pos: goalPos, start: performance.now(), from: camera.position.clone() };
+      }
+      document.querySelectorAll('#angle-bar button[data-view]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.view === name));
+      });
+    }
+
+    const spinBtn = document.getElementById('btn-spin');
+    function setAutoRotate(on) {
+      controls.autoRotate = on;
+      spinBtn.setAttribute('aria-pressed', String(on));
+    }
+
+    document.getElementById('angle-bar').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.id === 'btn-spin') {
+        setAutoRotate(!controls.autoRotate);
+        return;
+      }
+      if (btn.dataset.view) {
+        setAutoRotate(false);
+        moveCameraTo(btn.dataset.view);
+      }
+    });
+
+    document.getElementById('mode-group').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-mode]');
+      if (!btn || !loadedModel) return;
+      const mode = btn.dataset.mode;
+      loadedModel.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const orig = origMaterials.get(obj);
+        if (mode === 'pbr') {
+          obj.material = orig;
+          obj.material.wireframe = false;
+        } else if (mode === 'clay') {
+          obj.material = clayMaterial;
+          obj.material.wireframe = false;
+        } else if (mode === 'wire') {
+          obj.material = orig;
+          obj.material.wireframe = true;
+        }
+      });
+      document.querySelectorAll('#mode-group button').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+      });
+    });
+
+    controls.addEventListener('start', () => {
+      animGoal = null;
+      setAutoRotate(false);
+      hintEl.classList.add('fade');
+    });
+
+    let lastTap = 0;
+    renderer.domElement.addEventListener('pointerdown', () => {
+      const now = performance.now();
+      if (now - lastTap < 300) {
+        setAutoRotate(false);
+        moveCameraTo('front');
+      }
+      lastTap = now;
+    });
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      './models/sheep_hamster_plushie.glb',
+      (gltf) => {
+        loadedModel = gltf.scene;
+        loadedModel.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material && obj.material.normalMap) {
+              obj.material.normalScale.set(1.2, 1.2);
+            }
+            origMaterials.set(obj, obj.material);
+          }
+        });
+        scene.add(loadedModel);
+
+        const box = new THREE.Box3().setFromObject(loadedModel);
+        box.getCenter(center);
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        radius = sphere.radius;
+        shadowPlane.position.y = box.min.y - 0.0006;
+
+        moveCameraTo('iso', true);
+        fillEl.style.width = '100%';
+        loaderText.textContent = '100%';
+        loaderEl.classList.add('hidden');
+        window.__viewerReady = true;
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+          fillEl.style.width = pct + '%';
+          loaderText.textContent = pct + '%';
+        }
+      },
+      (err) => {
+        loaderText.textContent = '読み込みに失敗しました: ' + String(err);
+      }
+    );
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (animGoal) {
+        const t = Math.min(1, (performance.now() - animGoal.start) / 360);
+        const ease = 1 - Math.pow(1 - t, 3);
+        camera.position.lerpVectors(animGoal.from, animGoal.pos, ease);
+        if (t >= 1) animGoal = null;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
