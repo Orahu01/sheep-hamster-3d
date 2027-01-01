@@ -1,17 +1,19 @@
 /**
- * @fileoverview 食材・レシピ・料理判定・2D料理カードSVG描画モジュール
+ * @fileoverview 食材・レシピ・料理判定・2D料理カードSVG描画モジュール（Phase 2 拡張版）
  *
  * 【このファイルの役割】
  * 1. パントリー（食材庫）に無制限ストックできる全12種の食材マスターデータ（`INGREDIENTS`）
  * 2. ゲーム開始時にすぐ料理を楽しめる初期在庫（`STARTER_PANTRY`）
- * 3. 大好物4種・おいしい日常料理7種・おもしろ失敗（なぞ料理）4種の計15レシピ（`RECIPES`）
- * 4. 2〜3個の食材組み合わせから料理を評価し、キャラの好物・一発仲直り可否を返す関数（`evaluateCooking`）
+ * 3. 大好物6種・おいしい日常料理11種・おもしろ珍味／なぞ料理8種の計25レシピ（`RECIPES`）
+ * 4. 2〜3個の食材組み合わせから料理を評価し、好物・味タイプ（`taste`）・珍味判定（`isBadTaste`）・
+ *    一発仲直り可否を返す関数（`evaluateCooking`）
  * 5. 外部画像アセットゼロでパステル調の2D料理イラストカードを描画するSVGジェネレータ（`renderDishCardSVG`）
+ *    （ぴり辛の炎＆熱気ウェーブ、すっぱ珍味のぐるぐる渦＆ビリビリ稲妻演出にも対応）
  *
  * 【設計ポリシー：ストレスフリーな試行錯誤】
- * どの2〜3食材の組み合わせでも必ず15レシピのいずれかに着地し、
- * 「なぞ料理」も含めてすべてレシピ図鑑に登録できます。
- * 失敗してもペナルティではなく、笑える発見・経験値獲得として楽しめる設計です。
+ * どの2〜3食材の組み合わせでも必ず25レシピのいずれかに着地し、
+ * 「激辛・すっぱ・珍味なぞ料理」も含めてすべてレシピ図鑑に登録できます。
+ * 失敗してもペナルティではなく、ひつじハムの「むぅう…😖」リアクションや経験値獲得として楽しめる設計です。
  *
  * ※ ブラウザ標準ESモジュール（依存ライブラリ・ビルド不要）として動作します。
  */
@@ -29,14 +31,19 @@
  */
 
 /**
+ * @typedef {'favorite' | 'tasty' | 'bad' | 'spicy' | 'sour'} DishTaste
+ */
+
+/**
  * @typedef {Object} RecipeDef
  * @property {string} id レシピを一意に識別するID（characters.js の favoriteRecipeIds と連動）
  * @property {string} name 料理名
  * @property {string} emoji 料理を表すメイン絵文字
  * @property {'favorite' | 'tasty' | 'mystery'} grade 料理ランク（大好物 / おいしい / なぞ料理）
- * @property {boolean} isMystery おもしろ失敗・なぞ料理フラグ（true でもレシピ図鑑へ登録可能）
+ * @property {DishTaste} taste 味タイプ（'favorite' | 'tasty' | 'bad' | 'spicy' | 'sour'・3Dリアクション＆セリフ分岐用）
+ * @property {boolean} isMystery おもしろ失敗・珍味なぞ料理フラグ（true でもレシピ図鑑へ登録可能）
  * @property {string[]} tags 料理タグ一覧
- * @property {string[]} requiredIngredients 厳密一致に必要な食材ID配列（なぞ料理フォールバック枠は空配列）
+ * @property {string[]} requiredIngredients 厳密一致に必要な食材ID配列（汎用なぞ料理フォールバック枠は空配列）
  * @property {number} hunger 満腹度回復量
  * @property {number} mood 機嫌回復量
  * @property {number} energy 元気回復量
@@ -198,21 +205,22 @@ export const STARTER_PANTRY = {
 };
 
 /**
- * 全15種のレシピマスターデータ。
- * - 大好物料理（favorite）: 4種（characters.js の sheep_hamster.favoriteRecipeIds と対応）
- * - おいしい日常料理（tasty）: 7種（2食材・3食材の王道コンボ）
- * - なぞ料理（mystery）: 4種（どんな実験コンボでも図鑑登録できる楽しいフォールバック枠）
+ * 全25種のレシピマスターデータ（Phase 2 拡張版）。
+ * - 大好物料理（favorite）: 6種（characters.js の sheep_hamster.favoriteRecipeIds と対応）
+ * - おいしい日常料理（tasty）: 11種（2食材・3食材の王道おうちメニュー）
+ * - おもしろ珍味／なぞ料理（mystery）: 8種（専用コンボ珍味4種 ＋ 汎用フォールバック枠4種・すべて図鑑登録OK！）
  * @type {RecipeDef[]}
  */
 export const RECIPES = [
   // ===========================================================================
-  // 1. 大好物料理（4種）— 与えると特大リアクション＆拗ね・怒りから一発仲直り！
+  // 1. 大好物料理（6種）— 与えると特大リアクション＆拗ね・怒りから一発仲直り！
   // ===========================================================================
   {
     id: 'special_shortcake',
     name: 'スペシャルいちごショート',
     emoji: '🍰',
     grade: 'favorite',
+    taste: 'favorite',
     isMystery: false,
     tags: ['sweet', 'berry', 'dairy'],
     requiredIngredients: ['flour', 'cream', 'strawberry'],
@@ -232,6 +240,7 @@ export const RECIPES = [
     name: 'はちみつタネクッキー',
     emoji: '🍪',
     grade: 'favorite',
+    taste: 'favorite',
     isMystery: false,
     tags: ['sweet', 'seed'],
     requiredIngredients: ['flour', 'sunflower_seed', 'honey'],
@@ -251,6 +260,7 @@ export const RECIPES = [
     name: 'ふわふわチーズスフレ',
     emoji: '🍮',
     grade: 'favorite',
+    taste: 'favorite',
     isMystery: false,
     tags: ['sweet', 'dairy'],
     requiredIngredients: ['egg', 'milk', 'cheese'],
@@ -270,6 +280,7 @@ export const RECIPES = [
     name: '夢みるベリーパフェ',
     emoji: '🍨',
     grade: 'favorite',
+    taste: 'favorite',
     isMystery: false,
     tags: ['sweet', 'berry', 'dairy'],
     requiredIngredients: ['strawberry', 'cream', 'honey'],
@@ -284,15 +295,56 @@ export const RECIPES = [
     hint: '完熟いちご ＋ 生クリーム ＋ 黄金はちみつ',
     treatVisualId: 'shortcake',
   },
+  {
+    id: 'berry_crepe_bouquet',
+    name: 'いちごクレープブーケ',
+    emoji: '💐',
+    grade: 'favorite',
+    taste: 'favorite',
+    isMystery: false,
+    tags: ['sweet', 'berry', 'baking'],
+    requiredIngredients: ['flour', 'egg', 'strawberry'],
+    hunger: 35,
+    mood: 38,
+    energy: 15,
+    coins: 24,
+    exp: 30,
+    accentColor: '#FF6E9C',
+    bgColor: '#FFF0F6',
+    desc: 'もちもち薄焼きクレープで完熟いちごを花束みたいにくるりん！香りも見た目もときめく大好物スイーツ。',
+    hint: 'こむぎこ ＋ たまご ＋ 完熟いちご',
+    treatVisualId: 'shortcake',
+  },
+  {
+    id: 'golden_honey_toast',
+    name: '黄金ハニートースト',
+    emoji: '🍞',
+    grade: 'favorite',
+    taste: 'favorite',
+    isMystery: false,
+    tags: ['sweet', 'dairy', 'baking'],
+    requiredIngredients: ['flour', 'milk', 'honey'],
+    hunger: 38,
+    mood: 36,
+    energy: 16,
+    coins: 25,
+    exp: 32,
+    accentColor: '#E59A28',
+    bgColor: '#FFF8E6',
+    desc: 'みるく仕込みの厚切りトーストに黄金はちみつがじゅわ〜っと染みこんだ宝石パン！外サク中ふわの大好物。',
+    hint: 'こむぎこ ＋ みるく ＋ 黄金はちみつ',
+    treatVisualId: 'shortcake',
+  },
 
   // ===========================================================================
-  // 2. おいしい日常料理（7種）— 手軽な2食材・3食材のしあわせおうちメニュー
+  // 2. おいしい日常料理（11種）— 手軽な2食材・3食材のしあわせおうちメニュー
   // ===========================================================================
   {
     id: 'custard_pudding',
     name: 'ぷるぷるカスタードプリン',
     emoji: '🍮',
     grade: 'tasty',
+    taste: 'tasty',
     isMystery: false,
     tags: ['sweet', 'dairy'],
     requiredIngredients: ['egg', 'milk', 'sugar'],
@@ -312,6 +364,7 @@ export const RECIPES = [
     name: 'さくさくチョコクッキー',
     emoji: '🍪',
     grade: 'tasty',
+    taste: 'tasty',
     isMystery: false,
     tags: ['sweet', 'chocolate'],
     requiredIngredients: ['flour', 'cocoa', 'sugar'],
@@ -331,6 +384,7 @@ export const RECIPES = [
     name: 'いちごみるく',
     emoji: '🍓',
     grade: 'tasty',
+    taste: 'tasty',
     isMystery: false,
     tags: ['sweet', 'berry', 'dairy'],
     requiredIngredients: ['strawberry', 'milk'],
@@ -350,6 +404,7 @@ export const RECIPES = [
     name: 'タネ入り香ばしおにぎり',
     emoji: '🍙',
     grade: 'tasty',
+    taste: 'tasty',
     isMystery: false,
     tags: ['savory', 'seed'],
     requiredIngredients: ['rice', 'sunflower_seed'],
@@ -369,6 +424,7 @@ export const RECIPES = [
     name: 'とろとろチーズオムライス',
     emoji: '🍳',
     grade: 'tasty',
+    taste: 'tasty',
     isMystery: false,
     tags: ['savory', 'dairy'],
     requiredIngredients: ['rice', 'egg', 'cheese'],
@@ -388,6 +444,7 @@ export const RECIPES = [
     name: 'はちみつふわふわパンケーキ',
     emoji: '🥞',
     grade: 'tasty',
+    taste: 'tasty',
     isMystery: false,
     tags: ['sweet'],
     requiredIngredients: ['flour', 'egg', 'honey'],
@@ -407,6 +464,7 @@ export const RECIPES = [
     name: 'とろける生チョコトリュフ',
     emoji: '🍫',
     grade: 'tasty',
+    taste: 'tasty',
     isMystery: false,
     tags: ['sweet', 'chocolate', 'dairy'],
     requiredIngredients: ['cocoa', 'cream'],
@@ -421,15 +479,179 @@ export const RECIPES = [
     hint: 'ほろにがココア ＋ 生クリーム',
     treatVisualId: 'cookie',
   },
+  {
+    id: 'rare_cheese_berry',
+    name: 'レアチーズいちご',
+    emoji: '🍰',
+    grade: 'tasty',
+    taste: 'tasty',
+    isMystery: false,
+    tags: ['sweet', 'berry', 'dairy'],
+    requiredIngredients: ['cheese', 'cream', 'strawberry'],
+    hunger: 28,
+    mood: 27,
+    energy: 12,
+    coins: 17,
+    exp: 22,
+    accentColor: '#F26B8A',
+    bgColor: '#FFF2F6',
+    desc: 'ひんやりなめらかレアチーズに完熟いちごの甘酸っぱさがきゅんっ！お口でふわっと溶ける上品デザート。',
+    hint: 'ふわとろチーズ ＋ 生クリーム ＋ 完熟いちご',
+    treatVisualId: 'shortcake',
+  },
+  {
+    id: 'choco_milk_latte',
+    name: 'ほっこりチョコミルク',
+    emoji: '☕',
+    grade: 'tasty',
+    taste: 'tasty',
+    isMystery: false,
+    tags: ['sweet', 'chocolate', 'dairy'],
+    requiredIngredients: ['cocoa', 'milk'],
+    hunger: 20,
+    mood: 23,
+    energy: 14,
+    coins: 11,
+    exp: 16,
+    accentColor: '#9A634A',
+    bgColor: '#F8EFEA',
+    desc: 'あったかみるくにほろにがココアを溶かした癒しの一杯。おひげみたいに泡がついちゃうかも♪',
+    hint: 'ほろにがココア ＋ みるく',
+    treatVisualId: 'pudding',
+  },
+  {
+    id: 'sweet_tamagoyaki',
+    name: 'あまふわ玉子焼き',
+    emoji: '🍳',
+    grade: 'tasty',
+    taste: 'tasty',
+    isMystery: false,
+    tags: ['sweet', 'protein'],
+    requiredIngredients: ['egg', 'sugar'],
+    hunger: 26,
+    mood: 20,
+    energy: 14,
+    coins: 10,
+    exp: 15,
+    accentColor: '#F2B029',
+    bgColor: '#FFF9E5',
+    desc: 'くるくる丁寧に巻いた甘めのふわとろ玉子焼き。おやつにも朝ごはんにもぴったりのやさしい味！',
+    hint: 'たまご ＋ おさとう',
+    treatVisualId: 'pudding',
+  },
+  {
+    id: 'milk_cheese_risotto',
+    name: 'とろとろチーズリゾット',
+    emoji: '🍲',
+    grade: 'tasty',
+    taste: 'tasty',
+    isMystery: false,
+    tags: ['savory', 'dairy'],
+    requiredIngredients: ['rice', 'milk', 'cheese'],
+    hunger: 36,
+    mood: 24,
+    energy: 16,
+    coins: 16,
+    exp: 21,
+    accentColor: '#E8A534',
+    bgColor: '#FFF7E8',
+    desc: 'ほかほかごはんをみるくとチーズでコトコト煮込んだクリーミーリゾット。体のしんからぽかぽかに！',
+    hint: 'ほかほかごはん ＋ みるく ＋ ふわとろチーズ',
+    treatVisualId: 'pudding',
+  },
 
   // ===========================================================================
-  // 3. なぞ料理（4種）— ストレスフリーなコミカル実験料理（すべて図鑑登録OK！）
+  // 3. おもしろ珍味／なぞ料理（8種）
+  //    — 食べると「むぅう…😖」リアクション発生＆すべてレシピ図鑑に登録OK！
+  //    前半4種：特定コンボで誕生する個性派びっくり珍味
+  //    後半4種：レシピ未定義コンボを受け止める安心フォールバック枠
   // ===========================================================================
+  {
+    id: 'chili_milk_soup',
+    name: '激辛ミルクポタージュ',
+    emoji: '🌶️',
+    grade: 'mystery',
+    taste: 'spicy',
+    isMystery: true,
+    tags: ['spicy', 'dairy', 'mystery'],
+    requiredIngredients: ['chili', 'milk'],
+    hunger: 16,
+    mood: 6,
+    energy: 14,
+    coins: 9,
+    exp: 14,
+    accentColor: '#F25444',
+    bgColor: '#FFF0EC',
+    desc: 'まろやかそうな見た目なのに一口でボーッ🔥と火をふく衝撃ポタージュ！ほっぺが真っ赤になっちゃう！',
+    hint: 'みるくに赤いスパイスを混ぜると…！？',
+    treatVisualId: 'pudding',
+  },
+  {
+    id: 'bitter_cocoa_rice',
+    name: 'ほろにがココアごはん',
+    emoji: '🍫',
+    grade: 'mystery',
+    taste: 'bad',
+    isMystery: true,
+    tags: ['chocolate', 'savory', 'mystery'],
+    requiredIngredients: ['cocoa', 'rice'],
+    hunger: 18,
+    mood: 5,
+    energy: 9,
+    coins: 8,
+    exp: 13,
+    accentColor: '#7F5647',
+    bgColor: '#F4ECE9',
+    desc: '湯気とともに甘いカカオと炊きたて米がせめぎ合う問題作！むぅう…と言いつつ図鑑にはしっかり残る珍味。',
+    hint: 'ほかほかごはんにココアをかけると…！？',
+    treatVisualId: 'cookie',
+  },
+  {
+    id: 'chaos_sour_cheese',
+    name: 'むぅう…カオスチーズ団子',
+    emoji: '😖',
+    grade: 'mystery',
+    taste: 'sour',
+    isMystery: true,
+    tags: ['spicy', 'chocolate', 'dairy', 'mystery'],
+    requiredIngredients: ['cheese', 'cocoa', 'chili'],
+    hunger: 15,
+    mood: 5,
+    energy: 11,
+    coins: 11,
+    exp: 16,
+    accentColor: '#9C6ADE',
+    bgColor: '#F6F0FF',
+    desc: 'コクと苦みと辛みが謎の化学反応を起こし、なぜかキョーレツにすっぱい団子に！？顔がきゅーっとなる一撃！',
+    hint: 'チーズとココアととうがらしの禁断トリオ…',
+    treatVisualId: 'cookie',
+  },
+  {
+    id: 'mystery_seed_jelly',
+    name: 'ぶよぶよタネゼリー',
+    emoji: '🫧',
+    grade: 'mystery',
+    taste: 'sour',
+    isMystery: true,
+    tags: ['seed', 'dairy', 'spicy', 'mystery'],
+    requiredIngredients: ['sunflower_seed', 'milk', 'chili'],
+    hunger: 16,
+    mood: 6,
+    energy: 10,
+    coins: 11,
+    exp: 16,
+    accentColor: '#66A6B8',
+    bgColor: '#EEF9FB',
+    desc: 'ぷるぷる通り越してぶよぶよ揺れる謎ゼリーの中にカリッとタネ！刺激的なすっぱさで目がしょぼしょぼに！',
+    hint: 'タネとみるくととうがらしの衝撃ぷるぷる…',
+    treatVisualId: 'pudding',
+  },
   {
     id: 'spicy_chaos_cake',
     name: 'ぴり辛びっくりケーキ',
     emoji: '🔥',
     grade: 'mystery',
+    taste: 'spicy',
     isMystery: true,
     tags: ['spicy', 'mystery'],
     requiredIngredients: [],
@@ -449,6 +671,7 @@ export const RECIPES = [
     name: 'なぞのおむすび',
     emoji: '🍙',
     grade: 'mystery',
+    taste: 'bad',
     isMystery: true,
     tags: ['savory', 'mystery'],
     requiredIngredients: [],
@@ -468,6 +691,7 @@ export const RECIPES = [
     name: 'なぞのキラキラぷりん',
     emoji: '🌈',
     grade: 'mystery',
+    taste: 'bad',
     isMystery: true,
     tags: ['dairy', 'mystery'],
     requiredIngredients: [],
@@ -487,6 +711,7 @@ export const RECIPES = [
     name: 'こんがりなぞクッキー',
     emoji: '🪨',
     grade: 'mystery',
+    taste: 'bad',
     isMystery: true,
     tags: ['mystery'],
     requiredIngredients: [],
@@ -513,15 +738,24 @@ const INGREDIENT_BY_ID = new Map(INGREDIENTS.map((item) => [item.id, item]));
 /** @type {Map<string, RecipeDef>} */
 const RECIPE_BY_ID = new Map(RECIPES.map((recipe) => [recipe.id, recipe]));
 
-/** 厳密一致判定の対象となる3食材レシピ一覧 */
+/**
+ * 厳密一致判定の対象となる3食材レシピ一覧。
+ * 専用コンボを持つ珍味・なぞ料理（requiredIngredients.length === 3）も含めて評価します。
+ */
 const EXACT_THREE_RECIPES = RECIPES.filter(
-  (recipe) => !recipe.isMystery && recipe.requiredIngredients.length === 3
+  (recipe) => Array.isArray(recipe.requiredIngredients) && recipe.requiredIngredients.length === 3
 );
 
-/** 厳密一致判定の対象となる2食材レシピ一覧 */
+/**
+ * 厳密一致判定の対象となる2食材レシピ一覧。
+ * 専用コンボを持つ珍味・なぞ料理（requiredIngredients.length === 2）も含めて評価します。
+ */
 const EXACT_TWO_RECIPES = RECIPES.filter(
-  (recipe) => !recipe.isMystery && recipe.requiredIngredients.length === 2
+  (recipe) => Array.isArray(recipe.requiredIngredients) && recipe.requiredIngredients.length === 2
 );
+
+/** 「むぅう…😖」系リアクション（まずい・激辛・すっぱい）を発生させる味タイプ集合 */
+const BAD_TASTE_TYPES = new Set(['bad', 'spicy', 'sour']);
 
 /**
  * IDから食材定義を取得します。見つからない場合は `null` を返します。
@@ -559,20 +793,27 @@ function isExactRecipeMatch(uniqueSet, recipe) {
 }
 
 /**
- * 選択された食材ID配列とキャラクター情報から、完成する料理と各種ボーナス判定を評価します。
+ * 選択された食材ID配列とキャラクター情報から、完成する料理と各種ボーナス・味タイプ判定を評価します。
  *
  * 【評価の優先順位】
- * 1. 3食材レシピとの完全一致（順不同・重複入力はユニーク化して安全に処理）
- * 2. 2食材レシピとの完全一致（順不同・重複入力はユニーク化して安全に処理）
- * 3. 専用なぞ料理フォールバック
- *    - `chili` を含む -> `spicy_chaos_cake`
- *    - `rice` を含む -> `mystery_onigiri`
- *    - `milk` または `cream` を含む -> `rainbow_slime_pudding`
- * 4. 汎用なぞ料理フォールバック -> `charcoal_biscuit`
+ * 1. 3食材レシピとの完全一致（大好物・日常料理・専用コンボ珍味を含む／順不同・重複入力安全処理）
+ * 2. 2食材レシピとの完全一致（日常料理・専用コンボ珍味を含む／順不同・重複入力安全処理）
+ * 3. 汎用なぞ料理フォールバック
+ *    - `chili` を含む -> `spicy_chaos_cake`（taste: 'spicy'）
+ *    - `rice` を含む -> `mystery_onigiri`（taste: 'bad'）
+ *    - `milk` または `cream` を含む -> `rainbow_slime_pudding`（taste: 'bad'）
+ * 4. 最終フォールバック -> `charcoal_biscuit`（taste: 'bad'）
  *
  * @param {string[]} selectedIngredientIds 選択された食材ID配列（2〜3個想定）
  * @param {{ favoriteRecipeIds?: string[] } | null | undefined} [character] 対象キャラクター定義（省略時はレシピの grade で好物判定）
- * @returns {{ recipe: RecipeDef, isFavorite: boolean, isMystery: boolean, canInstantReconcile: boolean }} 調理評価結果
+ * @returns {{
+ *   recipe: RecipeDef,
+ *   isFavorite: boolean,
+ *   isMystery: boolean,
+ *   canInstantReconcile: boolean,
+ *   taste: DishTaste,
+ *   isBadTaste: boolean
+ * }} 調理評価結果
  */
 export function evaluateCooking(selectedIngredientIds, character) {
   // 不正な値や重複食材を安全に正規化する
@@ -620,11 +861,19 @@ export function evaluateCooking(selectedIngredientIds, character) {
   // 大好物かつ通常料理（非なぞ料理）なら、拗ね・激おこから一発で仲直り可能
   const canInstantReconcile = Boolean(isFavorite && !isMystery);
 
+  // 味タイプ（favorite / tasty / bad / spicy / sour）と「むぅう…😖」系フラグ
+  /** @type {DishTaste} */
+  const taste =
+    recipe.taste || (isMystery ? 'bad' : recipe.grade === 'favorite' ? 'favorite' : 'tasty');
+  const isBadTaste = BAD_TASTE_TYPES.has(taste);
+
   return {
     recipe,
     isFavorite,
     isMystery,
     canInstantReconcile,
+    taste,
+    isBadTaste,
   };
 }
 
@@ -675,6 +924,10 @@ function sparklePath(cx, cy, r, fill, opacity = 0.9) {
 /**
  * 料理レシピをかわいいパステル調の2D料理カードSVG（`viewBox="0 0 220 150"`）として描画します。
  * 外部画像やCSSファイルに一切依存せず、そのまま `innerHTML` 等へ挿入して使えます。
+ * - `taste === 'spicy'`：かわいい炎＆ゆらゆら熱気ウェーブ装飾
+ * - `taste === 'sour'`：すっぱぐるぐる渦＆ビリビリ稲妻装飾
+ * - その他なぞ料理（`bad`）：もくもく不思議雲＆ハテナ装飾
+ * - 通常・大好物：キラキラ4芒星＆パステルハート装飾
  *
  * @param {RecipeDef} recipe 描画対象のレシピ定義
  * @param {{ isFavorite?: boolean, isNew?: boolean }} [options={}] バッジ表示オプション
@@ -691,16 +944,36 @@ export function renderDishCardSVG(recipe, { isFavorite = false, isNew = false } 
 
   const isMystery = Boolean(safeRecipe.isMystery);
   const showFavorite = Boolean(isFavorite && !isMystery);
+  const taste =
+    safeRecipe.taste || (isMystery ? 'bad' : showFavorite ? 'favorite' : 'tasty');
 
   const accentColor = escapeXml(safeRecipe.accentColor || '#FF8FA3');
   const bgColor = escapeXml(safeRecipe.bgColor || '#FFF5F7');
   const emoji = escapeXml(safeRecipe.emoji || '🍽️');
   const ariaLabel = escapeXml(safeRecipe.name || 'おりょうりカード');
 
-  // 状態に応じた左上ステータスバッジ（大好物 / なぞ料理 / おいしい）
-  const leftBadgeFill = showFavorite ? '#FF6B8B' : isMystery ? '#7B66B8' : accentColor;
-  const leftBadgeText = showFavorite ? '★ だいすき' : isMystery ? '？ なぞ料理' : '♪ おいしい';
-  const leftBadgeWidth = showFavorite ? 74 : isMystery ? 74 : 70;
+  // 味タイプ・状態に応じた左上ステータスバッジ（大好物 / ぴり辛 / すっぱ / なぞ料理 / おいしい）
+  let leftBadgeFill = accentColor;
+  let leftBadgeText = '♪ おいしい';
+  let leftBadgeWidth = 70;
+
+  if (showFavorite) {
+    leftBadgeFill = '#FF6B8B';
+    leftBadgeText = '★ だいすき';
+    leftBadgeWidth = 74;
+  } else if (taste === 'spicy') {
+    leftBadgeFill = '#E94E3C';
+    leftBadgeText = '🔥 ぴり辛！';
+    leftBadgeWidth = 74;
+  } else if (taste === 'sour') {
+    leftBadgeFill = '#8C5FD9';
+    leftBadgeText = '😖 すっぱ!?';
+    leftBadgeWidth = 78;
+  } else if (isMystery) {
+    leftBadgeFill = '#7B66B8';
+    leftBadgeText = '？ なぞ料理';
+    leftBadgeWidth = 74;
+  }
 
   // 左上バッジ（パステル丸角ピル）
   const leftBadgeSvg = `
@@ -726,30 +999,93 @@ export function renderDishCardSVG(recipe, { isFavorite = false, isNew = false } 
   `
     : '';
 
-  // 背景デコレーション：なぞ料理はゆらゆら煙＆ふしぎ雲、通常・大好物はキラキラ星＆ドット
-  const decorSvg = isMystery
-    ? `
+  // 背景デコレーション：taste に応じて炎・すっぱ渦＆稲妻・ふしぎ煙・キラキラ星を出し分け
+  let decorSvg = '';
+  if (taste === 'spicy') {
+    decorSvg = `
+    <!-- 激辛・ぴり辛用のキュートなミニ炎＆ゆらゆら熱気ウェーブ装飾 -->
+    <g data-taste-decor="spicy">
+      <!-- 左右のかわいい2層ミニ炎 -->
+      <g transform="translate(41, 74)">
+        <path d="M 0 -16 C 6 -8, 10 -1, 7 7 C 5 12, -5 12, -7 7 C -10 -1, -5 -6, -2 -10 C -1 -12, 0 -14, 0 -16 Z" fill="#FF6242" opacity="0.88" />
+        <path d="M 0 -7 C 3 -2, 5 2, 3.5 6.5 C 2 9, -2 9, -3.5 6.5 C -5 2, -2.5 -2, 0 -7 Z" fill="#FFD452" opacity="0.95" />
+      </g>
+      <g transform="translate(179, 74)">
+        <path d="M 0 -16 C 6 -8, 10 -1, 7 7 C 5 12, -5 12, -7 7 C -10 -1, -5 -6, -2 -10 C -1 -12, 0 -14, 0 -16 Z" fill="#FF6242" opacity="0.88" />
+        <path d="M 0 -7 C 3 -2, 5 2, 3.5 6.5 C 2 9, -2 9, -3.5 6.5 C -5 2, -2.5 -2, 0 -7 Z" fill="#FFD452" opacity="0.95" />
+      </g>
+      <!-- 立ちのぼる熱気ウェーブ（ヒートスクイグル） -->
+      <g fill="none" stroke="#FF5744" stroke-width="2.3" stroke-linecap="round" opacity="0.68">
+        <path d="M 60 88 C 52 78, 67 68, 59 56 C 54 49, 62 43, 58 38" />
+        <path d="M 160 88 C 168 78, 153 68, 161 56 C 166 49, 158 43, 162 38" />
+      </g>
+      <g fill="none" stroke="#FF8F3D" stroke-width="2" stroke-linecap="round" opacity="0.72">
+        <path d="M 102 39 C 97 33, 106 27, 101 21" />
+        <path d="M 118 39 C 113 33, 122 27, 117 21" />
+      </g>
+      <!-- 火花ドット＆びっくりマーク -->
+      <circle cx="33" cy="51" r="2.8" fill="#FF8F3D" opacity="0.82" />
+      <circle cx="187" cy="52" r="2.8" fill="#FF8F3D" opacity="0.82" />
+      <circle cx="52" cy="44" r="2.1" fill="#FFD452" opacity="0.9" />
+      <circle cx="168" cy="44" r="2.1" fill="#FFD452" opacity="0.9" />
+      <g fill="#E94E3C" font-family="'Hiragino Maru Gothic ProN', sans-serif" font-weight="800" opacity="0.78">
+        <text x="46" y="106" font-size="13" transform="rotate(-12 46 106)">!</text>
+        <text x="171" y="105" font-size="13" transform="rotate(14 171 105)">!</text>
+      </g>
+    </g>
+  `;
+  } else if (taste === 'sour') {
+    decorSvg = `
+    <!-- すっぱ珍味用のきゅーっとぐるぐる渦＆ビリビリ稲妻スクイグル装飾 -->
+    <g data-taste-decor="sour">
+      <!-- 左右のコミカルなぐるぐる渦巻き -->
+      <g fill="none" stroke="#9B6ADE" stroke-width="2.2" stroke-linecap="round" opacity="0.78">
+        <path d="M 42 66 C 42 63, 46 63, 46 66 C 46 71, 38 72, 37 66 C 36 59, 48 57, 51 65 C 53 73, 40 78, 33 71" />
+        <path d="M 178 66 C 178 63, 174 63, 174 66 C 174 71, 182 72, 183 66 C 184 59, 172 57, 169 65 C 167 73, 180 78, 187 71" />
+      </g>
+      <!-- すっぱ刺激のビリビリ稲妻スクイグル -->
+      <g fill="none" stroke="#EAB816" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
+        <path d="M 55 96 L 62 87 L 57 85 L 65 75" />
+        <path d="M 165 96 L 158 87 L 163 85 L 155 75" />
+        <path d="M 113 19 L 106 29 L 112 29 L 107 39" />
+      </g>
+      <!-- 顔がきゅーっとなる波々スクイグル＆レモン色ドット -->
+      <g fill="none" stroke="#8C5FD9" stroke-width="1.8" stroke-linecap="round" opacity="0.62">
+        <path d="M 29 93 Q 34 88 38 93 Q 42 98 47 93" />
+        <path d="M 173 93 Q 178 88 182 93 Q 186 98 191 93" />
+      </g>
+      <circle cx="56" cy="46" r="2.8" fill="#EAB816" opacity="0.86" />
+      <circle cx="164" cy="46" r="2.8" fill="#EAB816" opacity="0.86" />
+      <circle cx="34" cy="50" r="2.2" fill="#9B6ADE" opacity="0.65" />
+      <circle cx="186" cy="50" r="2.2" fill="#9B6ADE" opacity="0.65" />
+    </g>
+  `;
+  } else if (isMystery) {
+    decorSvg = `
     <!-- なぞ料理用のコミカルなゆらゆら湯気・もくもく雲・ハテナ飾り -->
-    <g fill="none" stroke="${accentColor}" stroke-width="2.4" stroke-linecap="round" opacity="0.58">
-      <path d="M 62 84 C 54 74, 68 64, 58 53" />
-      <path d="M 158 84 C 166 74, 152 64, 162 53" />
-      <path d="M 110 38 C 103 31, 117 25, 110 18" stroke-dasharray="3 3" />
+    <g data-taste-decor="mystery">
+      <g fill="none" stroke="${accentColor}" stroke-width="2.4" stroke-linecap="round" opacity="0.58">
+        <path d="M 62 84 C 54 74, 68 64, 58 53" />
+        <path d="M 158 84 C 166 74, 152 64, 162 53" />
+        <path d="M 110 38 C 103 31, 117 25, 110 18" stroke-dasharray="3 3" />
+      </g>
+      <g fill="#FFFFFF" opacity="0.82">
+        <circle cx="42" cy="64" r="9" />
+        <circle cx="51" cy="60" r="7" />
+        <circle cx="34" cy="67" r="6" />
+        <circle cx="178" cy="64" r="9" />
+        <circle cx="169" cy="60" r="7" />
+        <circle cx="186" cy="67" r="6" />
+      </g>
+      <g fill="${accentColor}" font-family="'Hiragino Maru Gothic ProN', sans-serif" font-weight="800" opacity="0.72">
+        <text x="45" y="102" font-size="14" transform="rotate(-14 45 102)">?</text>
+        <text x="172" y="100" font-size="15" transform="rotate(16 172 100)">?</text>
+        <text x="155" y="47" font-size="11" transform="rotate(10 155 47)">!</text>
+      </g>
     </g>
-    <g fill="#FFFFFF" opacity="0.82">
-      <circle cx="42" cy="64" r="9" />
-      <circle cx="51" cy="60" r="7" />
-      <circle cx="34" cy="67" r="6" />
-      <circle cx="178" cy="64" r="9" />
-      <circle cx="169" cy="60" r="7" />
-      <circle cx="186" cy="67" r="6" />
-    </g>
-    <g fill="${accentColor}" font-family="'Hiragino Maru Gothic ProN', sans-serif" font-weight="800" opacity="0.72">
-      <text x="45" y="102" font-size="14" transform="rotate(-14 45 102)">?</text>
-      <text x="172" y="100" font-size="15" transform="rotate(16 172 100)">?</text>
-      <text x="155" y="47" font-size="11" transform="rotate(10 155 47)">!</text>
-    </g>
-  `
-    : `
+  `;
+  } else {
+    decorSvg = `
     <!-- 通常・大好物用のキラキラ4芒星＆パステルドット装飾 -->
     <g>
       ${sparklePath(44, 56, showFavorite ? 10 : 8, showFavorite ? '#FFD154' : accentColor, 0.92)}
@@ -774,6 +1110,7 @@ export function renderDishCardSVG(recipe, { isFavorite = false, isNew = false } 
         : ''
     }
   `;
+  }
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150" role="img" aria-label="${ariaLabel}">`,

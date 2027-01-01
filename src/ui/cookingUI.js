@@ -1564,11 +1564,19 @@ function normalizeCookingResult(rawResult, ingredientIds, character, st) {
       ? rawResult.canInstantReconcile
       : Boolean((recipe.canInstantReconcile || isFavorite) && !isMystery);
 
+  // 味覚タイプ（favorite / tasty / bad / spicy / sour）とまずい系リアクション判定
+  const taste = rawResult?.taste || recipe.taste || (isMystery ? 'bad' : (isFavorite ? 'favorite' : 'tasty'));
+  const isBadTaste = typeof rawResult?.isBadTaste === 'boolean'
+    ? rawResult.isBadTaste
+    : ['bad', 'spicy', 'sour'].includes(taste);
+
   return {
     recipe,
     ingredientIds: [...ingredientIds],
     isFavorite,
     isMystery,
+    taste,
+    isBadTaste,
     isNewDiscovery,
     canInstantReconcile,
   };
@@ -2401,7 +2409,7 @@ export function createCookingUI(deps = {}) {
    */
   function renderResultCard(result) {
     const st = getState();
-    const { recipe, ingredientIds, isFavorite, isMystery, isNewDiscovery, canInstantReconcile } = result;
+    const { recipe, ingredientIds, isFavorite, isMystery, taste, isBadTaste, isNewDiscovery, canInstantReconcile } = result;
     const stats = extractDishStats(recipe);
 
     // 上部の祝福バナー文言
@@ -2409,6 +2417,8 @@ export function createCookingUI(deps = {}) {
       resultBannerEl.textContent = '✨ NEW レシピ発見！図鑑に登録されたよ！';
     } else if (isFavorite) {
       resultBannerEl.textContent = '💖 大好物のスペシャル料理がかんせい！';
+    } else if (isBadTaste) {
+      resultBannerEl.textContent = taste === 'spicy' ? '🔥 激辛オリジナル珍料理がかんせい！？' : '😖 むぅう…不思議なオリジナル料理がかんせい！？';
     } else if (isMystery) {
       resultBannerEl.textContent = '🎲 ユニーク珍料理がたんじょう！';
     } else {
@@ -2424,7 +2434,7 @@ export function createCookingUI(deps = {}) {
     }
     mountSvgContent(resultSvgFrameEl, svgOut);
 
-    // バッジ一覧（NEW図鑑登録 / 大好物 / 激おこも一発仲直り / ユニーク珍料理）
+    // バッジ一覧（NEW図鑑登録 / 大好物 / 激おこも一発仲直り / むぅう…珍味）
     const badges = [];
     if (isNewDiscovery) {
       badges.push('<span class="ck-badge ck-badge-new">✨ NEW 図鑑登録！</span>');
@@ -2435,7 +2445,10 @@ export function createCookingUI(deps = {}) {
     if (canInstantReconcile) {
       badges.push('<span class="ck-badge ck-badge-reconcile">🌟 激おこも一発仲直り！</span>');
     }
-    if (isMystery) {
+    if (isBadTaste) {
+      const tasteBadge = taste === 'spicy' ? '🔥 激辛びっくり味！' : (taste === 'sour' ? '😖 すっぱむぅう味！' : '😖 むぅう…まずいかも！？');
+      badges.push(`<span class="ck-badge ck-badge-mystery">${tasteBadge}</span>`);
+    } else if (isMystery) {
       badges.push('<span class="ck-badge ck-badge-mystery">🎲 ユニーク珍料理！</span>');
     }
     resultBadgesEl.innerHTML = badges.join('');

@@ -586,6 +586,20 @@
       opacity: 0.78;
     }
     .dbg-btn:active { transform: scale(0.95); opacity: 1; }
+    .hud-btn { position: relative; }
+    .hud-dot {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4b62;
+      box-shadow: 0 0 0 2px var(--surface-solid);
+      display: none;
+    }
+    .hud-dot.show { display: block; }
+    .weather-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   </style>
 </head>
 <body>
@@ -605,15 +619,17 @@
       <div class="hud-card">
         <span id="hud-lv">⭐ Lv.1</span>
         <span style="opacity: 0.35;">|</span>
-        <span id="hud-title">はじめまして</span>
+        <span id="hud-title">ひつじハムスター</span>
         <span style="opacity: 0.35;">|</span>
         <span id="hud-coins">🪙 60</span>
         <span id="hud-emotion" class="emotion-badge" data-emotion="happy">😊 ごきげん</span>
       </div>
-      <div style="display: flex; gap: 5px;">
+      <div style="display: flex; gap: 4px;">
+        <button type="button" id="btn-daily" class="hud-btn" aria-label="毎日スタンプ・ミッション・プロフィール">📅<span id="daily-dot" class="hud-dot"></span></button>
+        <button type="button" id="btn-chat" class="hud-btn" aria-label="おしゃべり＆交換日記">💬</button>
         <button type="button" id="btn-photo" class="hud-btn" aria-label="3D記念チェキ撮影">📷</button>
         <button type="button" id="btn-sfx" class="hud-btn" aria-label="効果音の切替">🔊</button>
-        <button type="button" class="hud-btn" commandfor="diary-menu" command="toggle-popover" aria-controls="diary-menu">📖 にっき</button>
+        <button type="button" class="hud-btn" commandfor="diary-menu" command="toggle-popover" aria-controls="diary-menu">📖</button>
       </div>
     </div>
     <div class="stats-strip">
@@ -655,7 +671,7 @@
     <button type="button" id="pet-done">おわり</button>
   </div>
 
-  <!-- Secondary Popover (Diary, Recipe Book, JSON Backup, Room Time, Viewer Link) -->
+  <!-- Secondary Popover (Diary, Recipe Book, Weather, JSON Backup, Room Time, Viewer Link) -->
   <section id="diary-menu" popover aria-label="にっきとおへや設定">
     <div>
       <p class="sec-h">🪟 おへやの時間帯</p>
@@ -667,10 +683,21 @@
         <button type="button" class="time-btn" data-time="night">よる</button>
       </div>
     </div>
+    <div>
+      <p class="sec-h">🌦️ お天気＆季節</p>
+      <div class="weather-grid" id="weather-group">
+        <button type="button" class="time-btn active" data-weather="auto">🗓️ 季節</button>
+        <button type="button" class="time-btn" data-weather="clear">☀️ 晴れ</button>
+        <button type="button" class="time-btn" data-weather="sakura">🌸 桜</button>
+        <button type="button" class="time-btn" data-weather="rain">☔ 雨</button>
+        <button type="button" class="time-btn" data-weather="snow">❄️ 雪</button>
+        <button type="button" class="time-btn" data-weather="starfall">🌠 星</button>
+      </div>
+    </div>
     <div style="display: flex; flex-direction: column; gap: 6px;">
       <button type="button" id="btn-recipe-book" class="menu-link" style="background: var(--accent-soft); cursor: pointer;">
         <span>📖 レシピ図鑑をひらく</span>
-        <span id="recipe-book-count" style="font-size: 11px; color: var(--accent);">0/15</span>
+        <span id="recipe-book-count" style="font-size: 11px; color: var(--accent);">0/25</span>
       </button>
       <div class="backup-row">
         <button type="button" id="btn-export-json" class="backup-btn">💾 JSON書き出し</button>
@@ -738,8 +765,10 @@
     import { OUTING_SPOTS, createOutingSystem, createAutonomyController } from './js/outing.js';
     import { createBathSystem } from './js/bath.js';
     import { createPhotoStudio } from './js/photo.js';
-    // フェーズ1 コア拡張モジュール（キャラ分離・料理＆無制限倉庫・抽象保存層・Capacitor通知フック・UI）
-    import { getCharacter, pickDialogue } from './src/data/characters.js';
+    import { createWeatherSystem } from './js/weather.js';
+    import { DANCE_SONGS, createToysSystem } from './js/toys.js';
+    // フェーズ1・2 コア拡張モジュール（キャラ分離・料理＆無制限倉庫・抽象保存層・毎日スタンプ・会話・通知フック）
+    import { getCharacter, pickDialogue, PERSONALITIES, matchChatReply } from './src/data/characters.js';
     import { RECIPES, STARTER_PANTRY } from './src/data/recipes.js';
     import {
       loadGameState,
@@ -756,9 +785,18 @@
       exportSaveJson,
       importSaveJson,
     } from './src/state/storage.js';
+    import {
+      ensureDailyState,
+      recordMissionProgress,
+      addPersonalityPoints,
+      getDisplayName,
+      hasUnclaimedDailyBadge,
+      createDailyModal,
+    } from './src/state/dailySystem.js';
     import { createNotificationService } from './src/services/notificationHooks.js';
     import { createCookingUI } from './src/ui/cookingUI.js';
     import { createForageGame } from './src/ui/forageGame.js';
+    import { createChatDiaryUI } from './src/ui/chatDiaryUI.js';
 
     // =========================================================================
     // 1. 開発設定・キャラデータ・抽象化セーブ層・通知フック
@@ -868,6 +906,22 @@
     }
     function playNibbleTick() {
       playTone(320 + Math.random() * 140, 0.032, 'triangle', 0.035);
+    }
+    /** まずい／激辛／すっぱいオリジナル料理を食べた時のコミカルな「むぅう…」効果音 */
+    function playBadTasteGroan(taste = 'bad') {
+      if (taste === 'spicy') {
+        playTone(540, 0.06, 'sawtooth', 0.045, 0);
+        playTone(760, 0.07, 'triangle', 0.055, 0.06);
+        playTone(960, 0.09, 'triangle', 0.05, 0.13);
+      } else if (taste === 'sour') {
+        playTone(460, 0.07, 'triangle', 0.055, 0);
+        playTone(250, 0.09, 'triangle', 0.055, 0.07);
+        playTone(330, 0.10, 'sine', 0.05, 0.15);
+      } else {
+        playTone(225, 0.11, 'triangle', 0.065, 0);
+        playTone(172, 0.13, 'sawtooth', 0.042, 0.09);
+        playTone(138, 0.18, 'triangle', 0.055, 0.20);
+      }
     }
 
     // =========================================================================
@@ -1249,14 +1303,20 @@
     }
     buildCozyRoom();
 
-    // Initialize modular 3D subsystems (Room Decor, Outings, Bubble Bath & Brush)
+    // 毎日スタンプ・ミッション・名前＆性格データを安全に初期化
+    ensureDailyState(state);
+    if (!state.weatherMode) state.weatherMode = 'auto';
+
+    // Initialize modular 3D subsystems (Room Decor, Outings, Bubble Bath & Brush, 3D Weather)
     const decorSys = createDecorSystem(roomRefs.roomGroup, roomRefs);
     const outingSys = createOutingSystem(scene, roomRefs.roomGroup);
     const bathSys = createBathSystem(scene);
+    const weatherSys = createWeatherSystem(scene);
     decorSys.applyTheme(state.roomTheme);
     decorSys.applyBedStyle(state.bedStyle);
     decorSys.applyFurniture(state.placedFurniture);
     outingSys.setLocation(state.location);
+    weatherSys.setWeather(state.weatherMode);
 
     function resolveTimeSlot() {
       if (state.timePref !== 'auto') return state.timePref;
@@ -1277,11 +1337,16 @@
       };
       const p = palettes[slot] || palettes.day;
       const ov = !forceSleepDim ? outingSys.getAtmosphereOverrides(state.location, slot) : null;
-      scene.background = new THREE.Color(ov ? ov.bgHex : p.bg);
+      const wTint = !forceSleepDim ? weatherSys.getAtmosphereTint(state.location) : null;
+      const bgCol = new THREE.Color(ov ? ov.bgHex : p.bg);
+      if (wTint && typeof wTint.bgTintHex === 'number' && !p.dark) {
+        bgCol.lerp(new THREE.Color(wTint.bgTintHex), 0.25);
+      }
+      scene.background = bgCol;
       roomRefs.skyMat.color.setHex(p.sky);
       roomRefs.starsGroup.visible = slot === 'night';
       keyLight.color.setHex(ov ? ov.keyColorHex : p.key);
-      keyLight.intensity = ov ? ov.keyIntensity : p.keyI;
+      keyLight.intensity = (ov ? ov.keyIntensity : p.keyI) * (wTint && wTint.keyMult ? wTint.keyMult : 1.0);
       hemi.color.setHex(p.hemiS);
       hemi.intensity = p.hemiI;
       lampLight.intensity = state.location === 'room' ? p.lamp : 0.0;
@@ -1948,9 +2013,40 @@
     // =========================================================================
     // 6. Activity State Machine, Autonomy, Outings & Photo Studio
     // =========================================================================
-    let activity = 'idle'; // 'idle' | 'eat' | 'wheel' | 'talk' | 'mic' | 'sleep' | 'minigame' | 'bath' | 'brush' | 'photo'
+    let activity = 'idle'; // 'idle' | 'eat' | 'wheel' | 'talk' | 'mic' | 'sleep' | 'minigame' | 'bath' | 'brush' | 'photo' | 'toy'
     let activityUntil = 0;
     let activeTreat = TREATS[0];
+    let eatTasteMode = 'normal'; // 'normal' | 'favorite' | 'bad' | 'spicy' | 'sour'
+    let eatStartMs = 0;
+    let badShockSpawned = false;
+    let lastTasteFxAt = 0;
+    let danceSongIdx = 0;
+    let toysSys = null;
+    let dailyModal = null;
+    let chatDiaryUI = null;
+
+    /** おもちゃ／リズムダンス中ならきれいに終了する */
+    function stopToysIfActive() {
+      if (toysSys && toysSys.isActive()) {
+        toysSys.stop();
+      }
+      if (activity === 'toy') activity = 'idle';
+    }
+
+    /** 今日のおねがいミッション進捗を加算し、達成したらお祝い表示＆バッジ更新 */
+    function trackMission(eventType, amount = 1) {
+      const doneList = recordMissionProgress(state, eventType, amount);
+      if (doneList.length > 0) {
+        const m = doneList[0];
+        playChime([587, 784, 987, 1174], 0.055);
+        spawnBurstFX('🎯', 4);
+        say(`🎯 おねがい「${m.emoji}${m.title}」達成！📅ボタンから報酬を受け取ってね！`, 3400);
+        addDiary(`🎯 今日のおねがい「${m.emoji}${m.title}」を達成した！`);
+        dailyModal?.refresh();
+      }
+      updateHUD();
+      saveState();
+    }
     let careMode = 'none'; // 'none' | 'pet' | 'bath' | 'brush'
     let petMode = false;
     let petRubEnergy = 0; // decays gently; > 0 means currently being petted/bathed/brushed!
@@ -1993,6 +2089,7 @@
       onOpen: () => {
         closeTray();
         setCareMode('none');
+        stopToysIfActive();
         if (activity === 'mic') stopMic();
         prevActivityBeforePhoto = activity === 'sleep' ? 'sleep' : 'idle';
         activity = 'photo';
@@ -2032,6 +2129,7 @@
       if (!spot) return;
       if (activity === 'sleep') wakeUp();
       setCareMode('none');
+      stopToysIfActive();
       state.location = locId;
       outingSys.setLocation(locId);
       applyRoomAtmosphere(false);
@@ -2053,6 +2151,7 @@
       micAnalyser = null; micData = null;
     }
     async function startMicActivity() {
+      stopToysIfActive();
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         say('マイクは使えないみたい…おしゃべりするね！');
         activity = 'talk'; activityUntil = performance.now() + 6500;
@@ -2077,6 +2176,7 @@
     function startFeeding(treat) {
       if (activity === 'sleep') wakeUp();
       setCareMode('none');
+      stopToysIfActive();
       if (treat.cost > 0 && state.coins < treat.cost) {
         say(`🪙 コインがたりないよ！（ミニゲームやおせわで貯めよう）`);
         playTone(220, 0.14, 'sine', 0.06);
@@ -2084,6 +2184,9 @@
       }
       if (treat.cost > 0) state.coins -= treat.cost;
       activeTreat = treat;
+      eatTasteMode = 'normal';
+      eatStartMs = performance.now();
+      badShockSpawned = false;
       setDisplayedTreat(treat.id);
       activity = 'eat';
       activityUntil = performance.now() + 5400;
@@ -2096,6 +2199,7 @@
         state.hasCream = true;
         state.cleanliness = Math.max(10, state.cleanliness - 6);
       }
+      addPersonalityPoints(state, 'gourmet', 1);
       triggerSquish(0.8);
       recomputeEmotion(state, 0, { allowMoodRecovery: true });
 
@@ -2110,6 +2214,7 @@
     function startWheelPlay(isAuto = false) {
       if (activity === 'sleep') wakeUp();
       setCareMode('none');
+      stopToysIfActive();
       if (state.energy < 15) {
         if (!isAuto) say('💤 ねむくて走れないかも…すこしお昼寝させて〜');
         return;
@@ -2128,10 +2233,12 @@
       state.cleanliness = Math.max(10, state.cleanliness - (isAuto ? 3 : 7));
       say(isAuto ? '🎡 わーい！勝手にまわし車ダッシュ♪' : '🎡 カラカラカラ〜！全力ダッシュ！！', 3000);
       if (!isAuto) {
+        addPersonalityPoints(state, 'active', 2);
         addDiary('🎡 まわし車に入って全力で走った！');
         playChime([440, 554, 659, 880], 0.06);
         spawnBurstFX('🎵', 5);
         gainBond(14, 12);
+        trackMission('wheel', 1);
       } else {
         spawnBurstFX('🎵', 3);
         updateHUD(); saveState();
@@ -2160,6 +2267,7 @@
       if (activity === 'sleep') wakeUp();
       closeTray();
       setCareMode('none');
+      stopToysIfActive();
       autonomy.resetToCenter(rig.basePos);
       focusCamera('center');
       mgActive = true;
@@ -2223,6 +2331,7 @@
       state.mood = Math.min(100, state.mood + 20);
       state.energy = Math.max(0, state.energy - 10);
       if (mgScore >= 3) state.hasCream = true;
+      addPersonalityPoints(state, 'active', 1);
       say(`🎉 ${mgScore}コもキャッチ！🪙+${rewardCoins}コインもらったよ！`, 3400);
       addDiary(`🍓 おやつキャッチで${mgScore}コ食べて🪙${rewardCoins}ゲット！`);
       playChime([523, 659, 784, 1046], 0.07);
@@ -2249,6 +2358,7 @@
       if (mode === 'bath' || mode === 'brush') {
         closeTray();
         if (activity === 'sleep') wakeUp();
+        stopToysIfActive();
         bathCelebrated = false;
         autonomy.resetToCenter(rig.basePos);
         focusCamera('center');
@@ -2267,6 +2377,7 @@
       } else if (mode === 'pet') {
         closeTray();
         if (activity === 'sleep') wakeUp();
+        stopToysIfActive();
         bathSys.setMode('none');
         if (activity === 'bath' || activity === 'brush') activity = 'idle';
         petBannerText.textContent = state.hasCream
@@ -2309,6 +2420,7 @@
      */
     function handlePetEmotionProgress(xPct, yPct) {
       const cfg = activeChar.recoveryConfig || { sulk1PetsNeeded: 3, sulk2PetsNeeded: 5 };
+      addPersonalityPoints(state, 'amabou', 1);
       if (state.sulkLevel > 0) {
         const prevEmo = state.emotion;
         const rec = applyPetRecovery(state, cfg.sulk1PetsNeeded, cfg.sulk2PetsNeeded);
@@ -2318,8 +2430,9 @@
           spawnBurstFX('💖', 6);
           spawnBurstFX('🎉', 4);
           say(pickDialogue(activeChar, 'reconcileByPet'), 3400);
-          addDiary(`🤝 なでなでして「${activeChar.name}」と仲直りできた！`);
+          addDiary(`🤝 なでなでして「${getDisplayName(state, activeChar)}」と仲直りできた！`);
           gainBond(15, 10);
+          trackMission('pet', 1);
           return true;
         }
         const remain = Math.max(1, rec.needed - rec.progress);
@@ -2328,8 +2441,7 @@
         playTone(prevEmo === 'angry' ? 280 + rec.progress * 38 : 480 + rec.progress * 45, 0.075, 'triangle', 0.05);
         const cat = prevEmo === 'angry' ? 'petWhileAngry' : (prevEmo === 'lonely' ? 'petWhileLonely' : 'petWhileSulking');
         say(`${pickDialogue(activeChar, cat)}（あと${remain}回なでて…）`, 2300);
-        updateHUD();
-        saveState();
+        trackMission('pet', 1);
         return false;
       }
 
@@ -2339,6 +2451,7 @@
       spawnFX(pickEmotionParticle('happy'), xPct, yPct);
       if (Math.random() < 0.45) say(pickDialogue(activeChar, 'petWhileHappy'), 2000);
       gainBond(4, 2);
+      trackMission('pet', 1);
       return false;
     }
 
@@ -2365,12 +2478,14 @@
         // 収穫した食材を無制限の食材倉庫（state.pantry）へそのまま追加！
         addToPantry(state, gainedMap);
         state.totalForages = (state.totalForages || 0) + 1;
+        addPersonalityPoints(state, 'challenger', 1);
         const coinReward = 6 + Math.min(20, totalCount * 2 + rareCount * 3);
         const totalInWarehouse = getTotalPantryCount(state);
         const zName = zone ? `${zone.emoji}${zone.name}` : '食材さがし';
         addDiary(`🧺 ${zName}で食材を${totalCount}コ収穫！（倉庫合計 ${totalInWarehouse}コ）`);
         say(pickDialogue(activeChar, 'forageDone'), 2800);
         gainBond(8 + totalCount, coinReward);
+        trackMission('forage', 1);
         cookingUI.refresh();
       },
       onGoCook: () => {
@@ -2399,69 +2514,204 @@
         }
         return ok;
       },
-      onDishCompleted: ({ recipe, isFavorite, isMystery, isNewDiscovery, canInstantReconcile }) => {
-        // 1. レシピ図鑑への登録と作成回数の記録（失敗の珍料理もぜんぶ図鑑に埋まる！）
+      onDishCompleted: ({ recipe, isFavorite, isMystery, isNewDiscovery, taste, isBadTaste, canInstantReconcile }) => {
+        // 1. レシピ図鑑への登録と作成回数の記録（まずい珍料理もぜんぶ図鑑に埋まる！）
         if (!Array.isArray(state.discoveredRecipes)) state.discoveredRecipes = [];
         if (!state.recipeCounts || typeof state.recipeCounts !== 'object') state.recipeCounts = {};
         if (!state.discoveredRecipes.includes(recipe.id)) state.discoveredRecipes.push(recipe.id);
         state.recipeCounts[recipe.id] = (state.recipeCounts[recipe.id] || 0) + 1;
         state.totalMealsCooked = (state.totalMealsCooked || 0) + 1;
 
-        // 2. 3Dハムスターの食べるアニメーション準備
+        // 2. 3Dハムスターの食べるアニメーション準備（まずい／激辛／すっぱいは「むぅう…😖」3D表情！）
+        const resolvedTaste = taste || recipe.taste || (isFavorite ? 'favorite' : (isMystery ? 'bad' : 'tasty'));
+        const badTasteFlag = typeof isBadTaste === 'boolean'
+          ? isBadTaste
+          : (resolvedTaste === 'bad' || resolvedTaste === 'spicy' || resolvedTaste === 'sour');
+
         if (activity === 'sleep') wakeUp();
         setCareMode('none');
+        stopToysIfActive();
         setDisplayedTreat(recipe.treatVisualId || 'shortcake');
+        eatTasteMode = badTasteFlag ? resolvedTaste : (isFavorite ? 'favorite' : 'normal');
+        eatStartMs = performance.now();
+        badShockSpawned = false;
+        lastTasteFxAt = 0;
         activity = 'eat';
-        activityUntil = performance.now() + 5600;
+        activityUntil = performance.now() + (badTasteFlag ? 6200 : 5600);
         autonomy.resetToCenter(rig.basePos);
         focusCamera('center');
-        triggerSquish(1.1);
+        triggerSquish(badTasteFlag ? 0.9 : 1.15);
 
         // 3. ステータス回復＆大好物での一発仲直り判定！
         state.hunger = Math.min(100, state.hunger + (recipe.hunger || 24));
-        state.mood = Math.min(100, state.mood + (recipe.mood || 18));
+        state.mood = Math.min(100, Math.max(10, state.mood + (recipe.mood ?? 18)));
         if (recipe.energy) state.energy = Math.min(100, state.energy + recipe.energy);
-        if (recipe.treatVisualId === 'shortcake' || recipe.treatVisualId === 'pudding') state.hasCream = true;
+        if (!badTasteFlag && (recipe.treatVisualId === 'shortcake' || recipe.treatVisualId === 'pudding')) {
+          state.hasCream = true;
+        }
 
         const wasSulking = state.sulkLevel > 0;
         let didFavoriteReconcile = false;
         if (wasSulking && (isFavorite || canInstantReconcile)) {
           didFavoriteReconcile = reconcileByFavoriteMeal(state);
         } else {
-          recomputeEmotion(state, 0, { allowMoodRecovery: true });
+          recomputeEmotion(state, 0, { allowMoodRecovery: !badTasteFlag });
         }
 
-        // 4. セリフ・にっき・ボーナス報酬
+        // 4. セリフ・にっき・性格育成・ボーナス報酬
         const newTag = isNewDiscovery ? '【図鑑NEW!】' : '';
         if (didFavoriteReconcile) {
+          addPersonalityPoints(state, 'gourmet', 2);
+          addPersonalityPoints(state, 'chef', 1);
           say(pickDialogue(activeChar, 'reconcileByFavorite'), 3600);
           addDiary(`💖 大好物「${recipe.emoji}${recipe.name}」を作って一発で仲直りした！${newTag}`);
           playUiSfx('fanfare');
           spawnBurstFX('💖', 7);
           spawnBurstFX('🎉', 4);
+        } else if (badTasteFlag) {
+          // まずい／激辛／すっぱいオリジナル料理の「むぅう…😖」リアクション！
+          addPersonalityPoints(state, 'challenger', 2);
+          const badCat = resolvedTaste === 'spicy' ? 'eatSpicy' : (resolvedTaste === 'sour' ? 'eatSour' : 'eatBad');
+          say(pickDialogue(activeChar, badCat), 4800);
+          addDiary(`😖 珍料理「${recipe.emoji}${recipe.name}」を食べて「むぅう…！」と悶絶！${newTag}`);
+          playBadTasteGroan(resolvedTaste);
+          spawnBurstFX(resolvedTaste === 'spicy' ? '🔥' : '😖', 5);
         } else if (isFavorite) {
+          addPersonalityPoints(state, 'gourmet', 2);
+          addPersonalityPoints(state, 'chef', 1);
           say(pickDialogue(activeChar, 'eatFavorite'), 3400);
           addDiary(`🌟 大好物「${recipe.emoji}${recipe.name}」をいっしょに作ってペロリ！${newTag}`);
           playUiSfx('fanfare');
           spawnBurstFX('✨', 6);
         } else if (isMystery) {
+          addPersonalityPoints(state, 'challenger', 1);
+          addPersonalityPoints(state, 'chef', 1);
           say(pickDialogue(activeChar, 'eatMystery'), 3400);
           addDiary(`🎲 珍料理「${recipe.emoji}${recipe.name}」が完成＆図鑑に登録！${newTag}`);
           playUiSfx('done');
           spawnBurstFX('❓', 4);
         } else {
+          addPersonalityPoints(state, 'chef', 2);
           say(pickDialogue(activeChar, 'eatTasty'), 3200);
           addDiary(`🍳 「${recipe.emoji}${recipe.name}」をいっしょに作って食べた！${newTag}`);
           playUiSfx('done');
           spawnBurstFX('🎵', 5);
         }
         gainBond((recipe.exp || 14) + (isNewDiscovery ? 10 : 0), (recipe.coins || 10) + (isFavorite ? 6 : 0));
+        trackMission('cook', 1);
       },
       onOpenForage: () => {
         cookingUI.closeFoodModal();
         forageGame.open();
       },
       playSfx: playUiSfx,
+    });
+
+    // =========================================================================
+    // 7d. 毎日スタンプ＆おねがい・名前＆性格・おしゃべり交換日記・3Dおもちゃ＆ダンス接続
+    // =========================================================================
+    dailyModal = createDailyModal({
+      getState: () => state,
+      getCharacter: () => activeChar,
+      getPersonalities: () => PERSONALITIES,
+      onGrantReward: ({ coins = 0, items = {}, label = '', diaryMsg = '' }) => {
+        if (items && Object.keys(items).length > 0) {
+          addToPantry(state, items);
+          cookingUI.refresh();
+        }
+        if (diaryMsg) addDiary(diaryMsg);
+        if (coins > 0) gainBond(6, coins);
+        else { updateHUD(); saveState(); }
+        spawnBurstFX('🎁', 5);
+        playUiSfx('fanfare');
+        if (label) say(`🎁 ${label}をゲットしたよ！ありがとう〜！`, 3000);
+      },
+      onNameChanged: (newName) => {
+        const display = getDisplayName(state, activeChar);
+        updateHUD();
+        saveState();
+        chatDiaryUI?.refresh();
+        addDiary(newName ? `🏷️ お名前を「${display}」にしたよ！` : `🏷️ お名前をもとの「${display}」に戻したよ`);
+        say(`🏷️ 「${display}」って呼んでね〜！えへへ💖`, 3000);
+        spawnBurstFX('💖', 4);
+      },
+      playSfx: playUiSfx,
+      say,
+    });
+
+    chatDiaryUI = createChatDiaryUI({
+      getState: () => state,
+      getCharacter: () => activeChar,
+      getDisplayName: () => getDisplayName(state, activeChar),
+      matchReply: (text) => matchChatReply(text, activeChar, state),
+      onHamsterReply: ({ replyText, reactionPose, forgiveBoost }) => {
+        addPersonalityPoints(state, 'amabou', 1);
+        if (activity === 'idle' || activity === 'talk') {
+          activity = 'talk';
+          activityUntil = performance.now() + 3600;
+        }
+        triggerSquish(reactionPose === 'cheer' ? 1.15 : 0.85);
+        if (forgiveBoost > 0 && state.sulkLevel > 0) {
+          const cfg = activeChar.recoveryConfig || { sulk1PetsNeeded: 3, sulk2PetsNeeded: 5 };
+          let reconciled = false;
+          for (let i = 0; i < forgiveBoost && state.sulkLevel > 0; i++) {
+            const rec = applyPetRecovery(state, cfg.sulk1PetsNeeded, cfg.sulk2PetsNeeded);
+            if (rec.reconciled) { reconciled = true; break; }
+          }
+          if (reconciled) {
+            addDiary(`💬 優しい声かけで「${getDisplayName(state, activeChar)}」と仲直りできた！`);
+            spawnBurstFX('💖', 6);
+            playUiSfx('fanfare');
+          }
+        }
+        const fxIcon = reactionPose === 'shy' ? '💗' : (reactionPose === 'cheer' ? '✨' : (reactionPose === 'comfort' ? '🌸' : '💬'));
+        spawnBurstFX(fxIcon, 4);
+        say(replyText, 3200);
+        state.mood = Math.min(100, state.mood + 5);
+        gainBond(5, 2);
+        trackMission('chat', 1);
+      },
+      onSaveMemo: ({ moodEmoji, memoText, hamsterReply }) => {
+        addPersonalityPoints(state, 'amabou', 1);
+        addDiary(`${moodEmoji} 交換日記「${memoText}」→ 🐹「${hamsterReply}」`);
+        spawnBurstFX('📔', 4);
+        say(`📔 交換日記ありがとう！「${hamsterReply}」`, 3400);
+        gainBond(8, 5);
+        trackMission('chat', 1);
+      },
+      playSfx: playUiSfx,
+    });
+
+    toysSys = createToysSystem({
+      scene,
+      playTone,
+      playChime,
+      say,
+      spawnFX,
+      spawnBurstFX,
+      onReward: ({ exp = 12, coins = 12, mood = 16, diaryMsg = '', personalityTrait = 'active', missionEvent = 'dance_or_toy' }) => {
+        state.mood = Math.min(100, state.mood + mood);
+        state.energy = Math.max(5, state.energy - 8);
+        if (personalityTrait) addPersonalityPoints(state, personalityTrait, 2);
+        if (diaryMsg) addDiary(diaryMsg);
+        recomputeEmotion(state, 0, { allowMoodRecovery: true });
+        gainBond(exp, coins);
+        if (missionEvent) trackMission(missionEvent, 1);
+      },
+      onModeChange: (toyMode) => {
+        if (toyMode === 'none') {
+          if (activity === 'toy') activity = 'idle';
+          autonomy.resetToCenter(rig.basePos);
+          focusCamera('center');
+        } else {
+          if (activity === 'sleep') wakeUp();
+          setCareMode('none');
+          closeTray();
+          activity = 'toy';
+          activityUntil = Infinity;
+          focusCamera('center');
+        }
+      },
     });
 
     // 3D画面への直接タップ（通常時でもむにゅっ＋なでなで反応！）＆ケアモードのドラッグさすり
@@ -2516,6 +2766,7 @@
           bathCelebrated = true;
           state.cleanliness = 100;
           state.hasCream = false;
+          addPersonalityPoints(state, 'amabou', 1);
           bathSys.triggerSparkleCelebration();
           petBannerText.textContent = '✨ ぴかぴかふわふわになったよ！';
           say(careMode === 'bath' ? '✨ ぴかぴか〜！いいにおいになったよ！🪙+12' : '✨ ふわふわツヤツヤ！ありがとう〜！🪙+10', 3200);
@@ -2523,6 +2774,7 @@
           playChime([587, 740, 880, 1174], 0.06);
           spawnBurstFX('✨', 7);
           gainBond(14, careMode === 'bath' ? 12 : 10);
+          trackMission('care', 1);
         }
         return;
       }
@@ -2551,7 +2803,7 @@
       }
     });
 
-    // 通常モード（カメラ自由回転中）でも3Dキャラをちょんっとタップすれば「むにゅっ」＋なでなで仲直り！
+    // 通常モード（カメラ自由回転中）の3Dタップ：おもちゃ遊び中はおもちゃへ転送、通常時は「むにゅっ」＋なでなで！
     renderer.domElement.addEventListener('pointerup', (e) => {
       if (directTapStart && !petMode && !photoStudio.isOpen() && !mgActive && loadedModel) {
         const moveDist = Math.hypot(e.clientX - directTapStart.x, e.clientY - directTapStart.y);
@@ -2563,7 +2815,12 @@
             -((e.clientY - rect.top) / rect.height) * 2 + 1
           );
           raycaster.setFromCamera(ndc, camera);
-          if (raycaster.intersectObject(loadedModel, true).length > 0) {
+          const hitHamster = raycaster.intersectObject(loadedModel, true).length > 0;
+
+          if (toysSys && toysSys.isActive()) {
+            toysSys.onSceneTap(hitHamster);
+            if (hitHamster) triggerSquish(0.8);
+          } else if (hitHamster) {
             triggerSquish(1.1);
             petRubEnergy = Math.min(1.0, petRubEnergy + 0.55);
             const xPct = (e.clientX / window.innerWidth) * 100;
@@ -2591,14 +2848,19 @@
     function updateHUD() {
       const titles = activeChar.titles || TITLES;
       const title = titles[Math.min(titles.length - 1, state.level - 1)];
+      const customName = typeof state.customName === 'string' ? state.customName.trim() : '';
       document.getElementById('hud-lv').textContent = `⭐ Lv.${state.level}`;
-      document.getElementById('hud-title').textContent = title;
+      document.getElementById('hud-title').textContent = customName ? `${customName}・${title}` : title;
       document.getElementById('hud-coins').textContent = `🪙 ${state.coins}`;
       const emoEl = document.getElementById('hud-emotion');
       if (emoEl) {
         const emo = state.emotion || 'happy';
         emoEl.dataset.emotion = emo;
         emoEl.textContent = EMOTION_LABELS[emo] || EMOTION_LABELS.happy;
+      }
+      const dailyDotEl = document.getElementById('daily-dot');
+      if (dailyDotEl) {
+        dailyDotEl.classList.toggle('show', hasUnclaimedDailyBadge(state));
       }
       document.getElementById('val-hunger').textContent = Math.round(state.hunger);
       document.getElementById('val-mood').textContent = Math.round(state.mood);
@@ -2700,6 +2962,7 @@
         }));
       } else if (tab === 'play') {
         const playSub = state._playSub || 'games';
+        const nextSong = DANCE_SONGS[danceSongIdx % DANCE_SONGS.length];
         trayEl.innerHTML = `
           <div class="tray-head">
             <span class="tray-title">${playSub === 'outing' ? '🗺️ お出かけ先をえらんでね' : '🎾 なにして遊ぶ？'}</span>
@@ -2710,7 +2973,19 @@
             <button type="button" class="seg-btn ${playSub === 'outing' ? 'active' : ''}" data-psub="outing">🗺️ おでかけ</button>
           </div>
           ${playSub === 'games' ? `
-            <div class="tray-grid">
+            <div class="tray-grid" style="max-height: 214px; overflow-y: auto;">
+              <button type="button" class="tray-card" id="act-dance">
+                <span class="tray-emoji">${nextSong.emoji}</span>
+                <div><div class="tray-name">リズムダンス</div><div class="tray-sub">${nextSong.name}♪ 3曲切替</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-ball">
+                <span class="tray-emoji">⚽</span>
+                <div><div class="tray-name">ボール遊び</div><div class="tray-sub">コロコロ3Dボール投げ！</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-peekaboo">
+                <span class="tray-emoji">🫣</span>
+                <div><div class="tray-name">3Dかくれんぼ</div><div class="tray-sub">どこに隠れたか探して！</div></div>
+              </button>
               <button type="button" class="tray-card" id="act-forage">
                 <span class="tray-emoji">🧺</span>
                 <div><div class="tray-name">食材さがし</div><div class="tray-sub">15秒収穫→無制限倉庫へ！</div></div>
@@ -2726,10 +3001,6 @@
               <button type="button" class="tray-card" id="act-walk">
                 <span class="tray-emoji">🐾</span>
                 <div><div class="tray-name">トコトコ散歩</div><div class="tray-sub">気ままに歩き回るよ！</div></div>
-              </button>
-              <button type="button" class="tray-card" id="act-talk">
-                <span class="tray-emoji">💬</span>
-                <div><div class="tray-name">おしゃべり</div><div class="tray-sub">ごきげんに口パク！</div></div>
               </button>
               <button type="button" class="tray-card" id="act-mic">
                 <span class="tray-emoji">🎤</span>
@@ -2752,26 +3023,32 @@
           openTab = null; openTrayFor('play');
         }));
         if (playSub === 'games') {
-          document.getElementById('act-forage')?.addEventListener('click', () => { closeTray(); forageGame.open(); });
+          document.getElementById('act-dance')?.addEventListener('click', () => {
+            const song = DANCE_SONGS[danceSongIdx % DANCE_SONGS.length];
+            danceSongIdx = (danceSongIdx + 1) % DANCE_SONGS.length;
+            closeTray();
+            toysSys.startDance(song.id);
+          });
+          document.getElementById('act-ball')?.addEventListener('click', () => {
+            closeTray();
+            toysSys.startBallPlay();
+          });
+          document.getElementById('act-peekaboo')?.addEventListener('click', () => {
+            closeTray();
+            toysSys.startPeekaboo();
+          });
+          document.getElementById('act-forage')?.addEventListener('click', () => { closeTray(); stopToysIfActive(); forageGame.open(); });
           document.getElementById('act-catch')?.addEventListener('click', startMiniGame);
           document.getElementById('act-wheel')?.addEventListener('click', () => startWheelPlay(false));
           document.getElementById('act-walk')?.addEventListener('click', () => {
             if (activity === 'sleep') wakeUp();
             setCareMode('none');
+            stopToysIfActive();
             activity = 'idle';
             autonomy.forceWalkNow(state.location);
             focusCamera('center');
             say('🐾 とことこ…おさんぽ探検中！', 2400);
             playChime([523, 659], 0.06);
-            closeTray();
-          });
-          document.getElementById('act-talk')?.addEventListener('click', () => {
-            if (activity === 'sleep') wakeUp();
-            activity = 'talk'; activityUntil = performance.now() + 5500;
-            state.mood = Math.min(100, state.mood + 10);
-            say('🎵 きょうもいっしょでうれしいな〜！', 3000);
-            playChime([523, 587, 659], 0.07);
-            gainBond(6, 3);
             closeTray();
           });
           document.getElementById('act-mic')?.addEventListener('click', () => { closeTray(); startMicActivity(); });
@@ -2998,6 +3275,7 @@
       } else if (tab === 'sleep') {
         closeTray();
         setCareMode('none');
+        stopToysIfActive();
         if (activity === 'sleep') {
           wakeUp();
         } else {
@@ -3019,6 +3297,20 @@
       }
     });
 
+    document.getElementById('btn-daily')?.addEventListener('click', () => {
+      ensureAudio();
+      if (mgActive) return;
+      closeTray();
+      dailyModal.open('stamp');
+    });
+
+    document.getElementById('btn-chat')?.addEventListener('click', () => {
+      ensureAudio();
+      if (mgActive) return;
+      closeTray();
+      chatDiaryUI.open('chat');
+    });
+
     document.getElementById('btn-photo').addEventListener('click', () => {
       ensureAudio();
       if (mgActive) return;
@@ -3037,6 +3329,19 @@
       state.timePref = btn.dataset.time;
       document.querySelectorAll('#time-group button').forEach((b) => b.classList.toggle('active', b === btn));
       applyRoomAtmosphere(activity === 'sleep');
+      saveState();
+    });
+
+    document.getElementById('weather-group')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-weather]');
+      if (!btn) return;
+      ensureAudio();
+      state.weatherMode = btn.dataset.weather;
+      document.querySelectorAll('#weather-group button').forEach((b) => b.classList.toggle('active', b === btn));
+      weatherSys.setWeather(state.weatherMode);
+      applyRoomAtmosphere(activity === 'sleep');
+      playUiSfx('tap');
+      say(weatherSys.getWeatherRemark(getDisplayName(state, activeChar)), 2800);
       saveState();
     });
 
@@ -3077,7 +3382,18 @@
       importFileInput.click();
     });
 
+    function syncMenuSelectors() {
+      document.querySelectorAll('#time-group button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.time === (state.timePref || 'auto'));
+      });
+      document.querySelectorAll('#weather-group button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.weather === (state.weatherMode || 'auto'));
+      });
+    }
+
     function applyFullStateToScene() {
+      ensureDailyState(state);
+      if (!state.weatherMode) state.weatherMode = 'auto';
       activeChar = getCharacter(state.characterId);
       applyOutfit(state.outfit);
       applyAccessory(state.accessory);
@@ -3085,10 +3401,14 @@
       decorSys.applyBedStyle(state.bedStyle);
       decorSys.applyFurniture(state.placedFurniture);
       outingSys.setLocation(state.location);
+      weatherSys.setWeather(state.weatherMode);
+      syncMenuSelectors();
       applyRoomAtmosphere(activity === 'sleep');
       updateHUD();
       renderDiary();
       cookingUI.refresh();
+      dailyModal?.refresh();
+      chatDiaryUI?.refresh();
       rescheduleCareNotifications();
     }
 
@@ -3106,6 +3426,7 @@
         state = res.state;
         activity = 'idle';
         setCareMode('none');
+        stopToysIfActive();
         applyFullStateToScene();
         closeDiaryPopover();
         say('📂 バックアップからセーブデータを復元したよ！', 3000);
@@ -3125,6 +3446,7 @@
         ensureAudio();
         if (activity === 'sleep') wakeUp();
         setCareMode('none');
+        stopToysIfActive();
         activity = 'idle';
         autonomy.resetToCenter(rig.basePos);
         focusCamera('center');
@@ -3153,6 +3475,7 @@
         state = resetGameState(STARTER_PANTRY);
         activity = 'idle';
         setCareMode('none');
+        stopToysIfActive();
         autonomy.resetToCenter(rig.basePos);
         focusCamera('center');
         applyFullStateToScene();
@@ -3211,7 +3534,7 @@
         state.mood = Math.max(10, state.mood - 0.3);
         state.cleanliness = Math.max(15, state.cleanliness - 0.35);
         recomputeEmotion(state, 0);
-        if (Math.random() < 0.28 && !speechEl.classList.contains('show') && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen()) {
+        if (Math.random() < 0.28 && !speechEl.classList.contains('show') && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen() && !dailyModal?.isOpen() && !chatDiaryUI?.isOpen()) {
           if (state.emotion === 'angry') say(pickDialogue(activeChar, 'angry'));
           else if (state.emotion === 'sulking') say(pickDialogue(activeChar, 'sulking'));
           else if (state.emotion === 'lonely') say(pickDialogue(activeChar, 'lonely'));
@@ -3235,17 +3558,20 @@
       lastMs = nowMs;
       const t = nowMs * 0.001;
 
-      if (activity !== 'idle' && activity !== 'sleep' && activity !== 'mic' && activity !== 'minigame' && activity !== 'bath' && activity !== 'brush' && activity !== 'photo' && nowMs > activityUntil) {
+      if (activity !== 'idle' && activity !== 'sleep' && activity !== 'mic' && activity !== 'minigame' && activity !== 'bath' && activity !== 'brush' && activity !== 'photo' && activity !== 'toy' && nowMs > activityUntil) {
         const prevAct = activity;
         activity = 'idle';
+        if (prevAct === 'eat') eatTasteMode = 'normal';
         autonomy.resetToCenter(rig.basePos);
         if (prevAct === 'wheel') focusCamera('center');
       }
 
-      // Tick 3D room decor, outings (clouds/butterflies), and bath/bubbles/sparkles!
+      // Tick 3D room decor, outings (clouds/butterflies), bath/bubbles, seasonal 3D weather, and 3D toys/dance!
       decorSys.update(t, dt);
       outingSys.update(t, dt);
       bathSys.update(dt, t, state.cleanliness);
+      weatherSys.update(dt, t, state.location);
+      if (toysSys) toysSys.update(nowMs, dt, t, rig, floorY, roomRefs);
 
       // Smooth camera transition toward active focus (yields immediately if user drags)
       if (camGoal) {
@@ -3285,6 +3611,10 @@
       let armLX = 0, armLY = 0, armLZ = 0;
       let footRX = 0, footLX = 0;
       let hug = 0, squint = 0, noseTwitch = 0;
+      let eyeTiltZ = 0; // 正の値で「＞ ＜」のむぅう😖ぎゅっと目！
+      let eyeScaleYOverride = null;
+      let mouthScaleXOverride = null;
+      let mouthScaleYOverride = null;
       let showPlate = false, showHeld = false, showFork = true, showPlateFork = false, showForkBite = false, showBlanket = false;
       let heldScale = 1.0, heldJigY = 0, heldTilt = 0;
 
@@ -3308,6 +3638,21 @@
           showPlateFork = showPlate && showHeld;
           heldScale = 0.72;
           if (po.wheelSpin) wheelSpeed = po.wheelSpin;
+        }
+      } else if (activity === 'toy' && toysSys && toysSys.isActive()) {
+        const tp = toysSys.getPose(t, rig, floorY, roomRefs);
+        if (tp) {
+          bodyX = tp.bodyX; bodyY = tp.bodyY; bodyZ = tp.bodyZ;
+          bodyRotX = tp.bodyRotX; bodyRotY = tp.bodyRotY; bodyRotZ = tp.bodyRotZ;
+          bodyScaleX = tp.bodyScaleX; bodyScaleY = tp.bodyScaleY; bodyScaleZ = tp.bodyScaleZ;
+          headPitch = tp.headPitch; headRoll = tp.headRoll; headYaw = tp.headYaw;
+          headRoundCompY = tp.headRoundCompY || 1.0;
+          armRX = tp.armRX; armRY = tp.armRY; armRZ = tp.armRZ;
+          armLX = tp.armLX; armLY = tp.armLY; armLZ = tp.armLZ;
+          footRX = tp.footRX || 0; footLX = tp.footLX || 0;
+          targetOpen = tp.targetOpen; targetPuff = tp.targetPuff || 0;
+          hug = tp.hug || 0; squint = tp.squint || 0; noseTwitch = tp.noseTwitch || 0;
+          showFork = !!tp.showFork;
         }
       } else if (activity === 'bath' || activity === 'brush') {
         const bp = bathSys.getPose(t, petRubEnergy, floorY);
@@ -3351,7 +3696,154 @@
         }
       } else if (activity === 'eat') {
         showPlate = true;
-        if (state.eatStyle === 'hamster') {
+        if (eatTasteMode === 'bad' || eatTasteMode === 'spicy' || eatTasteMode === 'sour') {
+          // =====================================================================
+          // ★ まずい／激辛／すっぱいオリジナル料理の「むぅう…😖」3D表情＆ジタバタ演出！
+          //   第1幕(0〜1.05秒): おそるおそるパクリ…
+          //   第2幕(1.05〜1.65秒): 目を見開いて「…ッ⁉️」と一瞬フリーズ！
+          //   第3幕(1.65〜6.2秒): 目をギュッと（＞＜）＆口をきゅっと「むぅう」＆ほっぺ抱え悶絶！
+          // =====================================================================
+          const elap = Math.max(0, (nowMs - eatStartMs) / 1000);
+          showFork = false;
+          showPlateFork = true;
+
+          if (elap < 1.05) {
+            // 第1幕：おそるおそる小さくなってひとくち味見
+            hug = 0.92;
+            showHeld = true;
+            const fast = Math.sin(t * 28) * 0.5 + 0.5;
+            bodyScaleX = 0.88; bodyScaleY = 0.82; bodyScaleZ = 0.90;
+            headRoundCompY = 1.06;
+            bodyRotX = 0.18 + 0.02 * fast;
+            bodyZ = rig.basePos.z + 0.005;
+            targetOpen = 0.10 + 0.42 * fast;
+            targetPuff = 0.28 + (elap / 1.05) * 0.32;
+            armRX = -0.22 + 0.05 * Math.sin(t * 24); armRY = 0.78; armRZ = -0.32;
+            armLX = -0.26 - 0.05 * Math.sin(t * 24); armLY = -0.82; armLZ = 0.34;
+            headPitch = 0.14 + 0.04 * fast;
+            headRoll = 0.06 * Math.sin(t * 6);
+            heldScale = 0.70;
+            heldJigY = -0.0014 + 0.001 * fast;
+            if (nowMs - lastSoundAt > 180) { lastSoundAt = nowMs; playNibbleTick(); }
+          } else if (elap < 1.65) {
+            // 第2幕：味が分かった瞬間！「…ッ⁉️」目を見開いてびくっと固まる
+            const u = (elap - 1.05) / 0.60;
+            const jolt = Math.sin(Math.min(1, u * 1.4) * Math.PI);
+            showHeld = false;
+            bodyScaleX = 0.94; bodyScaleY = 1.07; bodyScaleZ = 0.94;
+            bodyY = rig.basePos.y + 0.007 * jolt;
+            bodyRotX = -0.08 * jolt;
+            headPitch = -0.15;
+            headRoll = 0.04 * Math.sin(t * 36);
+            eyeScaleYOverride = 1.24; // びっくり見開き目！
+            mouthScaleXOverride = 0.56;
+            mouthScaleYOverride = 0.68;
+            targetOpen = 0.40;
+            targetPuff = 0.55;
+            armRX = -0.12; armRY = 0.18; armRZ = -0.48;
+            armLX = -0.12; armLY = -0.18; armLZ = 0.48;
+            if (!badShockSpawned) {
+              badShockSpawned = true;
+              spawnFX('⁉️', 50, 31);
+              playTone(680, 0.07, 'triangle', 0.055);
+            }
+          } else {
+            // 第3幕：「むぅう…😖」全力まずい／激辛／すっぱリアクション！
+            showHeld = false;
+            squint = 0.96;
+            eyeScaleYOverride = 0.14;
+            targetPuff = 1.12; // ほっぺをぎゅっと膨らませて顔をクシャッと！
+
+            if (eatTasteMode === 'spicy') {
+              // 🔥 激辛：ぴょんぴょん跳ねながら口元をパタパタ＆たまに「はふはふ」口パク！
+              const hop = Math.abs(Math.sin(t * 21.0));
+              const fan = Math.sin(t * 28.0);
+              const pant = Math.sin(t * 7.5) > 0.35;
+              eyeTiltZ = 0.32;
+              bodyX = rig.basePos.x + 0.004 * Math.sin(t * 14.0);
+              bodyY = rig.basePos.y + 0.011 * hop;
+              bodyZ = rig.basePos.z - 0.004;
+              bodyScaleX = 0.96 - 0.04 * hop;
+              bodyScaleY = 0.96 + 0.08 * hop;
+              bodyScaleZ = 0.96;
+              bodyRotX = -0.06;
+              bodyRotZ = 0.07 * Math.sin(t * 21.0);
+              headPitch = -0.12 + 0.06 * hop;
+              headYaw = 0.28 * Math.sin(t * 24.0);
+              headRoll = 0.12 * Math.sin(t * 18.0);
+              hug = 0.72;
+              armRX = -0.45 + 0.32 * fan; armRY = 0.65; armRZ = -0.35;
+              armLX = -0.45 - 0.32 * fan; armLY = -0.65; armLZ = 0.35;
+              footRX = 0.38 * Math.sin(t * 21.0);
+              footLX = -0.38 * Math.sin(t * 21.0);
+              if (pant) {
+                targetOpen = 0.78;
+                mouthScaleXOverride = 0.86;
+                mouthScaleYOverride = 1.05;
+              } else {
+                targetOpen = 0.04;
+                mouthScaleXOverride = 0.44;
+                mouthScaleYOverride = 0.22;
+              }
+              if (nowMs - lastTasteFxAt > 460) {
+                lastTasteFxAt = nowMs;
+                spawnFX(Math.random() < 0.6 ? '🔥' : '💦', 42 + Math.random() * 18, 28 + Math.random() * 12);
+              }
+            } else if (eatTasteMode === 'sour') {
+              // 😖 すっぱむぅう：顔と体を中央にキュッと縮めてほっぺ抱えブルブル！
+              const vib = Math.sin(t * 34.0);
+              eyeTiltZ = 0.36;
+              bodyZ = rig.basePos.z - 0.008;
+              bodyScaleX = 0.89 + 0.02 * Math.abs(vib);
+              bodyScaleY = 0.83;
+              bodyScaleZ = 0.91;
+              headRoundCompY = 1.07;
+              bodyRotX = 0.10;
+              bodyRotZ = 0.055 * vib;
+              headPitch = 0.06;
+              headYaw = 0.10 * Math.sin(t * 14.0);
+              headRoll = 0.16 * Math.sin(t * 11.0);
+              hug = 0.94;
+              armRX = -0.38; armRY = 0.82; armRZ = -0.42;
+              armLX = -0.38; armLY = -0.82; armLZ = 0.42;
+              targetOpen = 0.03;
+              mouthScaleXOverride = 0.38;
+              mouthScaleYOverride = 0.18;
+              noseTwitch = vib;
+              if (nowMs - lastTasteFxAt > 620) {
+                lastTasteFxAt = nowMs;
+                spawnFX(Math.random() < 0.65 ? '😖' : '⚡', 42 + Math.random() * 18, 30 + Math.random() * 10);
+              }
+            } else {
+              // 😖 まずいオリジナル料理：王道の「むぅう…！」ギュッと（＞＜）目＋お口きゅっ＋首イヤイヤ振り！
+              const shake = Math.sin(t * 16.0);
+              const shiver = Math.sin(t * 28.0);
+              eyeTiltZ = 0.30;
+              bodyZ = rig.basePos.z - 0.010;
+              bodyScaleX = 0.94;
+              bodyScaleY = 0.86 + 0.015 * Math.abs(shake);
+              bodyScaleZ = 0.94;
+              headRoundCompY = 1.05;
+              bodyRotX = 0.08;
+              bodyRotZ = 0.045 * shiver;
+              headPitch = 0.08 + 0.03 * Math.sin(t * 10.0);
+              headYaw = 0.25 * shake;
+              headRoll = 0.14 * Math.sin(t * 12.0);
+              hug = 0.88;
+              armRX = -0.34 + 0.06 * shiver; armRY = 0.78; armRZ = -0.38;
+              armLX = -0.34 - 0.06 * shiver; armLY = -0.78; armLZ = 0.38;
+              targetOpen = 0.04;
+              mouthScaleXOverride = 0.44;
+              mouthScaleYOverride = 0.22;
+              noseTwitch = 0.6 * shiver;
+              if (nowMs - lastTasteFxAt > 660) {
+                lastTasteFxAt = nowMs;
+                const badIcons = ['😖', '💦', '🌀'];
+                spawnFX(badIcons[Math.floor(Math.random() * badIcons.length)], 42 + Math.random() * 18, 30 + Math.random() * 10);
+              }
+            }
+          }
+        } else if (state.eatStyle === 'hamster') {
           // AUTHENTIC CROUCHED SMALL ROUND-BALL HAMSTER EATING!! ("しっかり小さく丸まってハムハム！")
           hug = 1.0; showHeld = true; showFork = false; showPlateFork = true;
           const cyc = ((nowMs % 3400) / 3400);
@@ -3540,7 +4032,7 @@
           targetPuff = 0.82; // ぷくーっと怒りほっぺ
           squint = 0.72;     // ジト睨み目
           showFork = false;
-          if (nowMs - lastEmotionFxAt > 2400 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen()) {
+          if (nowMs - lastEmotionFxAt > 2400 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen() && !dailyModal?.isOpen() && !chatDiaryUI?.isOpen()) {
             lastEmotionFxAt = nowMs;
             spawnFX('💢', 48 + Math.random() * 10, 32);
           }
@@ -3562,7 +4054,7 @@
           targetPuff = 0.65;
           squint = 0.52; // ジト目
           showFork = false;
-          if (nowMs - lastEmotionFxAt > 3000 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen()) {
+          if (nowMs - lastEmotionFxAt > 3000 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen() && !dailyModal?.isOpen() && !chatDiaryUI?.isOpen()) {
             lastEmotionFxAt = nowMs;
             spawnFX('💨', 54 + Math.random() * 8, 35);
           }
@@ -3583,7 +4075,7 @@
           targetOpen = 0.10;
           squint = 0.36;
           showFork = false;
-          if (nowMs - lastEmotionFxAt > 2800 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen()) {
+          if (nowMs - lastEmotionFxAt > 2800 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen() && !dailyModal?.isOpen() && !chatDiaryUI?.isOpen()) {
             lastEmotionFxAt = nowMs;
             spawnFX('💧', 44 + Math.random() * 12, 36);
           }
@@ -3651,10 +4143,13 @@
       if (rig.footR) rig.footR.rotation.x = footRX;
       if (rig.footL) rig.footL.rotation.x = footLX;
 
-      // Mouth & Tongue
-      rig.mouth.scale.set(0.84 + smoothOpen * 0.36, 0.14 + smoothOpen * 1.45, 0.85 + smoothOpen * 0.36);
+      // Mouth & Tongue（まずい料理の「むぅう…」すぼめ口もオーバーライド対応！）
+      const mouthSX = mouthScaleXOverride !== null ? mouthScaleXOverride : (0.84 + smoothOpen * 0.36);
+      const mouthSY = mouthScaleYOverride !== null ? mouthScaleYOverride : (0.14 + smoothOpen * 1.45);
+      rig.mouth.scale.set(mouthSX, mouthSY, 0.85 + smoothOpen * 0.36);
       if (rig.tonguePivot) {
-        const tv = Math.max(0, (smoothOpen - 0.24) / 0.76);
+        const hideTongueForGrimace = mouthScaleYOverride !== null && mouthScaleYOverride < 0.45;
+        const tv = hideTongueForGrimace ? 0 : Math.max(0, (smoothOpen - 0.24) / 0.76);
         rig.tonguePivot.visible = tv > 0.02;
         rig.tonguePivot.scale.set(0.75 + 0.30 * tv, 0.55 + 0.55 * tv, 0.85 + 0.20 * tv);
       }
@@ -3687,15 +4182,21 @@
         rig.heldTreatHolder.rotation.set(0.28, heldTilt, heldTilt * 0.4);
       }
 
-      // Eyes (blinking / happy squint / jito-me / sleeping closed)
-      let eyeScaleY = 1.0 - 0.86 * squint;
-      if (squint < 0.8) {
+      // Eyes (blinking / happy squint / jito-me / sleeping closed / むぅう😖 >_< crinkle / wide shock!)
+      let eyeScaleY = eyeScaleYOverride !== null ? eyeScaleYOverride : (1.0 - 0.86 * squint);
+      if (eyeScaleYOverride === null && squint < 0.8) {
         const be = nowMs - nextBlinkAt;
         if (be >= 0 && be < 160) eyeScaleY = Math.min(eyeScaleY, 1.0 - 0.86 * Math.sin((be / 160) * Math.PI));
         else if (be >= 160) nextBlinkAt = nowMs + 2400 + Math.random() * 2500;
       }
-      if (rig.eyeL) rig.eyeL.scale.y = Math.max(0.12, eyeScaleY);
-      if (rig.eyeR) rig.eyeR.scale.y = Math.max(0.12, eyeScaleY);
+      if (rig.eyeL) {
+        rig.eyeL.scale.y = Math.max(0.12, eyeScaleY);
+        rig.eyeL.rotation.z += (eyeTiltZ - rig.eyeL.rotation.z) * 0.28;
+      }
+      if (rig.eyeR) {
+        rig.eyeR.scale.y = Math.max(0.12, eyeScaleY);
+        rig.eyeR.rotation.z += (-eyeTiltZ - rig.eyeR.rotation.z) * 0.28;
+      }
 
       // Update crumb particles
       for (const p of crumbs) {
@@ -3727,6 +4228,7 @@
         scene.add(loadedModel);
 
         buildRig(loadedModel);
+        syncMenuSelectors();
         updateHUD();
         renderDiary();
         applyRoomAtmosphere(false);
@@ -3744,8 +4246,12 @@
           say(`😤 ${pickDialogue(activeChar, 'sulking')}`, 3800);
         } else if (state.emotion === 'lonely') {
           say(`🥺 ${pickDialogue(activeChar, 'lonely')}`, 3800);
+        } else if (state.hasCream) {
+          say('🍰 ほっぺにクリームついてるよ〜！なでて拭いてね！', 3400);
+        } else if (hasUnclaimedDailyBadge(state)) {
+          say(`📅 今日のログインスタンプが届いてるよ！上のおしらせ（📅）を押してね♪`, 3800);
         } else {
-          say(state.hasCream ? '🍰 ほっぺにクリームついてるよ〜！なでて拭いてね！' : pickDialogue(activeChar, 'happy'), 3400);
+          say(pickDialogue(activeChar, 'happy'), 3400);
         }
 
         // Automated verification helper
