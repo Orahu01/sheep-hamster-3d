@@ -767,6 +767,10 @@
     import { createPhotoStudio } from './js/photo.js';
     import { createWeatherSystem } from './js/weather.js';
     import { DANCE_SONGS, createToysSystem } from './js/toys.js';
+    import { createTreatChaseSystem } from './js/treatChase.js';
+    import { createExploreMode } from './js/exploreMode.js';
+    import { createLoftSlideSystem } from './js/loftSlide.js';
+    import { FRIENDS_CATALOG, createFriendSystem } from './js/friends.js';
     // フェーズ1・2 コア拡張モジュール（キャラ分離・料理＆無制限倉庫・抽象保存層・毎日スタンプ・会話・通知フック）
     import { getCharacter, pickDialogue, PERSONALITIES, matchChatReply } from './src/data/characters.js';
     import { RECIPES, STARTER_PANTRY } from './src/data/recipes.js';
@@ -2013,7 +2017,7 @@
     // =========================================================================
     // 6. Activity State Machine, Autonomy, Outings & Photo Studio
     // =========================================================================
-    let activity = 'idle'; // 'idle' | 'eat' | 'wheel' | 'talk' | 'mic' | 'sleep' | 'minigame' | 'bath' | 'brush' | 'photo' | 'toy'
+    let activity = 'idle'; // 'idle' | 'eat' | 'wheel' | 'talk' | 'mic' | 'sleep' | 'minigame' | 'bath' | 'brush' | 'photo' | 'toy' | 'chase' | 'explore' | 'slide'
     let activityUntil = 0;
     let activeTreat = TREATS[0];
     let eatTasteMode = 'normal'; // 'normal' | 'favorite' | 'bad' | 'spicy' | 'sour'
@@ -2021,16 +2025,25 @@
     let badShockSpawned = false;
     let lastTasteFxAt = 0;
     let danceSongIdx = 0;
+    let quirkIdx = 0;
     let toysSys = null;
+    let treatChaseSys = null;
+    let exploreSys = null;
+    let loftSlideSys = null;
+    let friendSys = null;
     let dailyModal = null;
     let chatDiaryUI = null;
 
-    /** おもちゃ／リズムダンス中ならきれいに終了する */
+    /** おもちゃ・おやつ誘導・3D探索・すべり台など実行中の体験モードをきれいに終了する */
     function stopToysIfActive() {
-      if (toysSys && toysSys.isActive()) {
-        toysSys.stop();
+      if (toysSys && toysSys.isActive()) toysSys.stop();
+      if (treatChaseSys && treatChaseSys.isActive()) treatChaseSys.stop();
+      if (exploreSys && exploreSys.isActive()) exploreSys.stop();
+      if (loftSlideSys && loftSlideSys.isActive()) loftSlideSys.stop();
+      if (activity === 'toy' || activity === 'chase' || activity === 'explore' || activity === 'slide') {
+        activity = 'idle';
       }
-      if (activity === 'toy') activity = 'idle';
+      if (!petMode) controls.enabled = true;
     }
 
     /** 今日のおねがいミッション進捗を加算し、達成したらお祝い表示＆バッジ更新 */
@@ -2706,6 +2719,9 @@
         } else {
           if (activity === 'sleep') wakeUp();
           setCareMode('none');
+          if (treatChaseSys && treatChaseSys.isActive()) treatChaseSys.stop();
+          if (exploreSys && exploreSys.isActive()) exploreSys.stop();
+          if (loftSlideSys && loftSlideSys.isActive()) loftSlideSys.stop();
           closeTray();
           activity = 'toy';
           activityUntil = Infinity;
@@ -2714,10 +2730,171 @@
       },
     });
 
-    // 3D画面への直接タップ（通常時でもむにゅっ＋なでなで反応！）＆ケアモードのドラッグさすり
+    // =========================================================================
+    // 7e. うごきまわる＆ともだち3Dシステム（おやつ誘導・3D探索・ロフトすべり台・もちキャラ訪問）
+    // =========================================================================
+    treatChaseSys = createTreatChaseSystem({
+      scene,
+      camera,
+      renderer,
+      floorY: 0.003,
+      playTone,
+      playChime,
+      say,
+      spawnFX,
+      spawnBurstFX,
+      onCatch: ({ count, coins = 4, exp = 5, treatName = 'おやつ' }) => {
+        state.mood = Math.min(100, state.mood + 6);
+        state.hunger = Math.min(100, state.hunger + 4);
+        addPersonalityPoints(state, 'active', 1);
+        recomputeEmotion(state, 0, { allowMoodRecovery: true });
+        if (count === 1 || count % 5 === 0) {
+          addDiary(`🍓 指でおやつ誘導あそび！「${treatName}」を${count}回キャッチしたよ！`);
+        }
+        gainBond(exp, coins);
+        if (count === 1) trackMission('dance_or_toy', 1);
+      },
+      onModeChange: (active) => {
+        if (active) {
+          if (activity === 'sleep') wakeUp();
+          setCareMode('none');
+          if (toysSys && toysSys.isActive()) toysSys.stop();
+          if (exploreSys && exploreSys.isActive()) exploreSys.stop();
+          if (loftSlideSys && loftSlideSys.isActive()) loftSlideSys.stop();
+          closeTray();
+          activity = 'chase';
+          activityUntil = Infinity;
+          controls.enabled = false; // 指ドラッグでおやつ誘導する間はカメラ誤回転を防止
+          focusCamera('center');
+        } else {
+          if (activity === 'chase') activity = 'idle';
+          if (!petMode) controls.enabled = true;
+          autonomy.resetToCenter(rig.basePos);
+          focusCamera('center');
+        }
+      },
+    });
+
+    exploreSys = createExploreMode({
+      scene,
+      camera,
+      floorY: 0.003,
+      playTone,
+      playChime,
+      say,
+      spawnFX,
+      spawnBurstFX,
+      onCollect: ({ kind, ingredientId, coins = 4 }) => {
+        if (kind === 'ingredient' && ingredientId) {
+          addToPantry(state, { [ingredientId]: 1 });
+          cookingUI.refresh();
+        }
+        state.mood = Math.min(100, state.mood + 3);
+        gainBond(3, coins);
+      },
+      onComplete: ({ coins = 20, gainedMap = {}, diaryMsg = '' }) => {
+        if (gainedMap && Object.keys(gainedMap).length > 0) {
+          addToPantry(state, gainedMap);
+          cookingUI.refresh();
+        }
+        addPersonalityPoints(state, 'active', 2);
+        addPersonalityPoints(state, 'challenger', 1);
+        if (diaryMsg) addDiary(diaryMsg);
+        recomputeEmotion(state, 0, { allowMoodRecovery: true });
+        gainBond(18, coins);
+        trackMission('dance_or_toy', 1);
+      },
+      onModeChange: (active) => {
+        if (active) {
+          if (activity === 'sleep') wakeUp();
+          setCareMode('none');
+          if (toysSys && toysSys.isActive()) toysSys.stop();
+          if (treatChaseSys && treatChaseSys.isActive()) treatChaseSys.stop();
+          if (loftSlideSys && loftSlideSys.isActive()) loftSlideSys.stop();
+          closeTray();
+          activity = 'explore';
+          activityUntil = Infinity;
+          controls.enabled = true;
+          focusCamera('center');
+        } else {
+          if (activity === 'explore') activity = 'idle';
+          autonomy.resetToCenter(rig.basePos);
+          focusCamera('center');
+        }
+      },
+    });
+
+    loftSlideSys = createLoftSlideSystem({
+      roomGroup: roomRefs.roomGroup,
+      floorY: 0.003,
+      playTone,
+      playChime,
+      say,
+      spawnFX,
+      spawnBurstFX,
+      onComplete: ({ coins = 10, exp = 12, mood = 18, diaryMsg = '' }) => {
+        state.mood = Math.min(100, state.mood + mood);
+        state.energy = Math.max(5, state.energy - 6);
+        addPersonalityPoints(state, 'active', 2);
+        if (diaryMsg) addDiary(diaryMsg);
+        recomputeEmotion(state, 0, { allowMoodRecovery: true });
+        gainBond(exp, coins);
+        trackMission('dance_or_toy', 1);
+      },
+      onModeChange: (active) => {
+        if (active) {
+          if (activity === 'sleep') wakeUp();
+          setCareMode('none');
+          if (toysSys && toysSys.isActive()) toysSys.stop();
+          if (treatChaseSys && treatChaseSys.isActive()) treatChaseSys.stop();
+          if (exploreSys && exploreSys.isActive()) exploreSys.stop();
+          if (state.location !== 'room') {
+            state.location = 'room';
+            outingSys.setLocation('room');
+            applyRoomAtmosphere(false);
+          }
+          closeTray();
+          activity = 'slide';
+          activityUntil = Infinity;
+          focusCamera('center');
+        } else {
+          if (activity === 'slide') activity = 'idle';
+          autonomy.resetToCenter(rig.basePos);
+        }
+      },
+    });
+
+    friendSys = createFriendSystem({
+      scene,
+      floorY: 0.003,
+      playTone,
+      playChime,
+      say,
+      spawnFX,
+      spawnBurstFX,
+      onFriendAction: ({ friend, diaryMsg = '', coins = 12, exp = 14, mood = 18 }) => {
+        state.mood = Math.min(100, state.mood + mood);
+        addPersonalityPoints(state, 'amabou', 1);
+        addPersonalityPoints(state, 'active', 1);
+        if (diaryMsg) addDiary(diaryMsg);
+        recomputeEmotion(state, 0, { allowMoodRecovery: true });
+        gainBond(exp, coins);
+        trackMission('dance_or_toy', 1);
+      },
+    });
+
+    // 床面タップ駆け寄り用の使い回し平面＆交点ベクトル（ゼロアロケーション）
+    const floorTapPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.003);
+    const floorTapHit = new THREE.Vector3();
+
+    // 3D画面への直接タップ＆ドラッグ（おやつ誘導／ケアモードさすり／通常タップ）
     renderer.domElement.addEventListener('pointerdown', (e) => {
       ensureAudio();
       if (!loadedModel) return;
+      if (treatChaseSys && treatChaseSys.isActive()) {
+        treatChaseSys.onPointerDown(e);
+        return;
+      }
       directTapStart = { x: e.clientX, y: e.clientY, time: performance.now() };
       if (!petMode) return;
       isRubbing = true;
@@ -2725,6 +2902,10 @@
     });
 
     renderer.domElement.addEventListener('pointermove', (e) => {
+      if (treatChaseSys && treatChaseSys.isActive()) {
+        treatChaseSys.onPointerMove(e);
+        return;
+      }
       if (!petMode || !isRubbing || !loadedModel) return;
       const dist = lastRubPt ? Math.hypot(e.clientX - lastRubPt.x, e.clientY - lastRubPt.y) : 0;
       lastRubPt = { x: e.clientX, y: e.clientY };
@@ -2803,9 +2984,19 @@
       }
     });
 
-    // 通常モード（カメラ自由回転中）の3Dタップ：おもちゃ遊び中はおもちゃへ転送、通常時は「むにゅっ」＋なでなで！
+    // 通常モード（カメラ自由回転中）の3Dタップ：
+    //   1. おもちゃ中 → おもちゃへ転送
+    //   2. ハムスター → 「むにゅっ」＋なでなで＆仲直り
+    //   3. 遊びに来ているおともだち → ぷにゅっ反応
+    //   4. お部屋のロフト＆すべり台 → すぐ登って滑る！
+    //   5. それ以外の床タップ → 「はーい！」とトコトコ駆け寄り！
     renderer.domElement.addEventListener('pointerup', (e) => {
-      if (directTapStart && !petMode && !photoStudio.isOpen() && !mgActive && loadedModel) {
+      if (treatChaseSys && treatChaseSys.isActive()) {
+        treatChaseSys.onPointerUp(e);
+        directTapStart = null;
+        return;
+      }
+      if (directTapStart && !petMode && !photoStudio.isOpen() && !mgActive && !(exploreSys && exploreSys.isActive()) && loadedModel) {
         const moveDist = Math.hypot(e.clientX - directTapStart.x, e.clientY - directTapStart.y);
         const dtTap = performance.now() - directTapStart.time;
         if (moveDist < 12 && dtTap < 360) {
@@ -2816,6 +3007,8 @@
           );
           raycaster.setFromCamera(ndc, camera);
           const hitHamster = raycaster.intersectObject(loadedModel, true).length > 0;
+          const xPct = (e.clientX / window.innerWidth) * 100;
+          const yPct = (e.clientY / window.innerHeight) * 100;
 
           if (toysSys && toysSys.isActive()) {
             toysSys.onSceneTap(hitHamster);
@@ -2823,9 +3016,27 @@
           } else if (hitHamster) {
             triggerSquish(1.1);
             petRubEnergy = Math.min(1.0, petRubEnergy + 0.55);
-            const xPct = (e.clientX / window.innerWidth) * 100;
-            const yPct = (e.clientY / window.innerHeight) * 100;
             handlePetEmotionProgress(xPct, yPct);
+          } else {
+            const friendObj = friendSys ? friendSys.getFriendObject() : null;
+            const hitFriend = friendObj && raycaster.intersectObject(friendObj, true).length > 0;
+            const hitLoft = state.location === 'room' && activity === 'idle' && loftSlideSys && loftSlideSys.loftGroup
+              && raycaster.intersectObject(loftSlideSys.loftGroup, true).length > 0;
+
+            if (hitFriend) {
+              friendSys.onFriendTap();
+            } else if (hitLoft) {
+              loftSlideSys.startSlidePlay();
+            } else if (activity === 'idle' && state.sulkLevel === 0) {
+              floorTapPlane.constant = -floorY;
+              if (raycaster.ray.intersectPlane(floorTapPlane, floorTapHit)) {
+                if (Math.hypot(floorTapHit.x, floorTapHit.z) < 0.28) {
+                  autonomy.walkToPoint(floorTapHit.x, floorTapHit.z, state.location);
+                  spawnFX('🐾', xPct, yPct);
+                  playTone(540, 0.045, 'triangle', 0.04);
+                }
+              }
+            }
           }
         }
       }
@@ -2963,17 +3174,40 @@
       } else if (tab === 'play') {
         const playSub = state._playSub || 'games';
         const nextSong = DANCE_SONGS[danceSongIdx % DANCE_SONGS.length];
-        trayEl.innerHTML = `
-          <div class="tray-head">
-            <span class="tray-title">${playSub === 'outing' ? '🗺️ お出かけ先をえらんでね' : '🎾 なにして遊ぶ？'}</span>
-            <button type="button" class="tray-close" id="tray-close">閉じる</button>
-          </div>
-          <div class="eat-style-row">
-            <button type="button" class="seg-btn ${playSub === 'games' ? 'active' : ''}" data-psub="games">🎮 あそぶ</button>
-            <button type="button" class="seg-btn ${playSub === 'outing' ? 'active' : ''}" data-psub="outing">🗺️ おでかけ</button>
-          </div>
-          ${playSub === 'games' ? `
-            <div class="tray-grid" style="max-height: 214px; overflow-y: auto;">
+        const QUIRK_LIST = [
+          { id: 'zoomies',     emoji: '⚡', label: '全力ズーミーズ！' },
+          { id: 'camera_peek', emoji: '👀', label: 'ドアップ覗き込み' },
+          { id: 'belly_flop',  emoji: '☁️', label: 'おなか見せごろーん' },
+          { id: 'groom',       emoji: '🧼', label: '顔くしゅ毛づくろい' },
+          { id: 'tumble',      emoji: '🌀', label: 'コテン転び＆起き' },
+          { id: 'bed_bounce',  emoji: '🛏️', label: 'ベッドでボヨン！' },
+        ];
+        const nextQuirk = QUIRK_LIST[quirkIdx % QUIRK_LIST.length];
+        const activeFriend = friendSys ? friendSys.getActiveFriend() : null;
+        const playTitle = playSub === 'outing'
+          ? '🗺️ お出かけ先をえらんでね'
+          : (playSub === 'friends' ? '🐣 おともだちを呼んであそぼう！' : '🎾 なにして遊ぶ？（床タップでも走ってくるよ🐾）');
+
+        let playBodyHtml = '';
+        if (playSub === 'games') {
+          playBodyHtml = `
+            <div class="tray-grid" style="max-height: 222px; overflow-y: auto;">
+              <button type="button" class="tray-card" id="act-chase">
+                <span class="tray-emoji">🍓</span>
+                <div><div class="tray-name">おやつ誘導</div><div class="tray-sub">指でなぞって追いかけっこ！</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-explore">
+                <span class="tray-emoji">🎮</span>
+                <div><div class="tray-name">3Dおさんぽ探索</div><div class="tray-sub">スティック＆ぴょんで宝探し!</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-slide">
+                <span class="tray-emoji">🛝</span>
+                <div><div class="tray-name">ロフトすべり台</div><div class="tray-sub">はしご登ってシューッと滑る!</div></div>
+              </button>
+              <button type="button" class="tray-card" id="act-quirk">
+                <span class="tray-emoji">${nextQuirk.emoji}</span>
+                <div><div class="tray-name">かわいいクセ</div><div class="tray-sub">次：${nextQuirk.label}</div></div>
+              </button>
               <button type="button" class="tray-card" id="act-dance">
                 <span class="tray-emoji">${nextSong.emoji}</span>
                 <div><div class="tray-name">リズムダンス</div><div class="tray-sub">${nextSong.name}♪ 3曲切替</div></div>
@@ -2991,7 +3225,7 @@
                 <div><div class="tray-name">食材さがし</div><div class="tray-sub">15秒収穫→無制限倉庫へ！</div></div>
               </button>
               <button type="button" class="tray-card" id="act-catch">
-                <span class="tray-emoji">🍓</span>
+                <span class="tray-emoji">🍰</span>
                 <div><div class="tray-name">おやつキャッチ</div><div class="tray-sub">12秒ミニゲーム・🪙稼げる!</div></div>
               </button>
               <button type="button" class="tray-card" id="act-wheel">
@@ -3006,7 +3240,33 @@
                 <span class="tray-emoji">🎤</span>
                 <div><div class="tray-name">声まね口パク</div><div class="tray-sub">マイクで連動！</div></div>
               </button>
-            </div>` : `
+            </div>`;
+        } else if (playSub === 'friends') {
+          playBodyHtml = `
+            <div class="tray-grid" style="max-height: 222px; overflow-y: auto;">
+              ${activeFriend ? `
+                <button type="button" class="tray-card selected" id="act-friend-chase">
+                  <span class="tray-emoji">🏃</span>
+                  <div><div class="tray-name">2匹でかけっこ！</div><div class="tray-sub">${activeFriend.shortName}と10秒追いかけっこ</div></div>
+                </button>
+                <button type="button" class="tray-card" id="act-friend-bye">
+                  <span class="tray-emoji">👋</span>
+                  <div><div class="tray-name">またね！</div><div class="tray-sub">${activeFriend.shortName}をお見送り</div></div>
+                </button>` : ''}
+              ${FRIENDS_CATALOG.map((fr) => {
+                const isHere = activeFriend && activeFriend.id === fr.id;
+                return `
+                  <button type="button" class="tray-card ${isHere ? 'selected' : ''}" data-friend="${fr.id}">
+                    <span class="tray-emoji">${fr.emoji}</span>
+                    <div>
+                      <div class="tray-name">${fr.name}</div>
+                      <div class="tray-sub">${isHere ? 'いま遊びに来てるよ♪' : fr.desc}</div>
+                    </div>
+                  </button>`;
+              }).join('')}
+            </div>`;
+        } else {
+          playBodyHtml = `
             <div class="tray-grid">
               ${OUTING_SPOTS.map((sp) => `
                 <button type="button" class="tray-card ${state.location === sp.id ? 'selected' : ''}" data-loc="${sp.id}">
@@ -3017,12 +3277,56 @@
                   </div>
                 </button>
               `).join('')}
-            </div>`}`;
+            </div>`;
+        }
+
+        trayEl.innerHTML = `
+          <div class="tray-head">
+            <span class="tray-title">${playTitle}</span>
+            <button type="button" class="tray-close" id="tray-close">閉じる</button>
+          </div>
+          <div class="eat-style-row" style="grid-template-columns: repeat(3, 1fr);">
+            <button type="button" class="seg-btn ${playSub === 'games' ? 'active' : ''}" data-psub="games" style="font-size:12px;">🎮 あそぶ</button>
+            <button type="button" class="seg-btn ${playSub === 'friends' ? 'active' : ''}" data-psub="friends" style="font-size:12px;">🐣 ともだち</button>
+            <button type="button" class="seg-btn ${playSub === 'outing' ? 'active' : ''}" data-psub="outing" style="font-size:12px;">🗺️ おでかけ</button>
+          </div>
+          ${playBodyHtml}`;
+
         trayEl.querySelectorAll('[data-psub]').forEach((b) => b.addEventListener('click', () => {
           state._playSub = b.dataset.psub;
           openTab = null; openTrayFor('play');
         }));
+
         if (playSub === 'games') {
+          document.getElementById('act-chase')?.addEventListener('click', () => {
+            closeTray();
+            treatChaseSys.start();
+          });
+          document.getElementById('act-explore')?.addEventListener('click', () => {
+            closeTray();
+            exploreSys.start(state.location);
+          });
+          document.getElementById('act-slide')?.addEventListener('click', () => {
+            closeTray();
+            loftSlideSys.startSlidePlay();
+          });
+          document.getElementById('act-quirk')?.addEventListener('click', () => {
+            const q = QUIRK_LIST[quirkIdx % QUIRK_LIST.length];
+            quirkIdx = (quirkIdx + 1) % QUIRK_LIST.length;
+            if (activity === 'sleep') wakeUp();
+            setCareMode('none');
+            stopToysIfActive();
+            activity = 'idle';
+            if (q.id === 'bed_bounce' && state.location !== 'room') {
+              state.location = 'room';
+              outingSys.setLocation('room');
+              applyRoomAtmosphere(false);
+            }
+            autonomy.triggerBehavior(q.id, state.location);
+            focusCamera('center');
+            playChime([523, 659, 784], 0.05);
+            closeTray();
+          });
           document.getElementById('act-dance')?.addEventListener('click', () => {
             const song = DANCE_SONGS[danceSongIdx % DANCE_SONGS.length];
             danceSongIdx = (danceSongIdx + 1) % DANCE_SONGS.length;
@@ -3052,6 +3356,26 @@
             closeTray();
           });
           document.getElementById('act-mic')?.addEventListener('click', () => { closeTray(); startMicActivity(); });
+        } else if (playSub === 'friends') {
+          document.getElementById('act-friend-chase')?.addEventListener('click', () => {
+            if (activity === 'sleep') wakeUp();
+            setCareMode('none');
+            stopToysIfActive();
+            activity = 'idle';
+            friendSys.startChasePlay();
+            autonomy.triggerBehavior('zoomies', state.location);
+            focusCamera('center');
+            closeTray();
+          });
+          document.getElementById('act-friend-bye')?.addEventListener('click', () => {
+            friendSys.dismissFriend();
+            openTab = null; openTrayFor('play');
+          });
+          trayEl.querySelectorAll('[data-friend]').forEach((b) => b.addEventListener('click', () => {
+            const fid = b.dataset.friend;
+            closeTray();
+            friendSys.inviteFriend(fid);
+          }));
         } else {
           trayEl.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => {
             goToLocation(b.dataset.loc);
@@ -3558,7 +3882,7 @@
       lastMs = nowMs;
       const t = nowMs * 0.001;
 
-      if (activity !== 'idle' && activity !== 'sleep' && activity !== 'mic' && activity !== 'minigame' && activity !== 'bath' && activity !== 'brush' && activity !== 'photo' && activity !== 'toy' && nowMs > activityUntil) {
+      if (activity !== 'idle' && activity !== 'sleep' && activity !== 'mic' && activity !== 'minigame' && activity !== 'bath' && activity !== 'brush' && activity !== 'photo' && activity !== 'toy' && activity !== 'chase' && activity !== 'explore' && activity !== 'slide' && nowMs > activityUntil) {
         const prevAct = activity;
         activity = 'idle';
         if (prevAct === 'eat') eatTasteMode = 'normal';
@@ -3566,12 +3890,15 @@
         if (prevAct === 'wheel') focusCamera('center');
       }
 
-      // Tick 3D room decor, outings (clouds/butterflies), bath/bubbles, seasonal 3D weather, and 3D toys/dance!
+      // Tick 3D room decor, outings (clouds/butterflies), bath/bubbles, seasonal 3D weather, toys, chase, explore, and loft slide!
       decorSys.update(t, dt);
       outingSys.update(t, dt);
       bathSys.update(dt, t, state.cleanliness);
       weatherSys.update(dt, t, state.location);
       if (toysSys) toysSys.update(nowMs, dt, t, rig, floorY, roomRefs);
+      if (treatChaseSys && treatChaseSys.isActive()) treatChaseSys.update(nowMs, dt, t, rig, state.location);
+      if (exploreSys && exploreSys.isActive()) exploreSys.update(dt, t, camera, floorY);
+      if (loftSlideSys) loftSlideSys.update(nowMs, dt, t, rig, floorY);
 
       // Smooth camera transition toward active focus (yields immediately if user drags)
       if (camGoal) {
@@ -3618,6 +3945,21 @@
       let showPlate = false, showHeld = false, showFork = true, showPlateFork = false, showForkBite = false, showBlanket = false;
       let heldScale = 1.0, heldJigY = 0, heldTilt = 0;
 
+      const applyModulePose = (p) => {
+        if (!p) return;
+        bodyX = p.bodyX; bodyY = p.bodyY; bodyZ = p.bodyZ;
+        bodyRotX = p.bodyRotX; bodyRotY = p.bodyRotY; bodyRotZ = p.bodyRotZ;
+        bodyScaleX = p.bodyScaleX; bodyScaleY = p.bodyScaleY; bodyScaleZ = p.bodyScaleZ;
+        headPitch = p.headPitch; headRoll = p.headRoll; headYaw = p.headYaw;
+        headRoundCompY = p.headRoundCompY || 1.0;
+        armRX = p.armRX; armRY = p.armRY; armRZ = p.armRZ;
+        armLX = p.armLX; armLY = p.armLY; armLZ = p.armLZ;
+        footRX = p.footRX || 0; footLX = p.footLX || 0;
+        targetOpen = p.targetOpen; targetPuff = p.targetPuff || 0;
+        hug = p.hug || 0; squint = p.squint || 0; noseTwitch = p.noseTwitch || 0;
+        showFork = !!p.showFork;
+      };
+
       petRubEnergy = Math.max(0, petRubEnergy - dt * 1.4);
 
       if (activity === 'photo' && photoStudio.isOpen()) {
@@ -3639,21 +3981,14 @@
           heldScale = 0.72;
           if (po.wheelSpin) wheelSpeed = po.wheelSpin;
         }
+      } else if (activity === 'chase' && treatChaseSys && treatChaseSys.isActive()) {
+        applyModulePose(treatChaseSys.getPose(t, rig, floorY));
+      } else if (activity === 'explore' && exploreSys && exploreSys.isActive()) {
+        applyModulePose(exploreSys.getPose(t, rig, floorY));
+      } else if (activity === 'slide' && loftSlideSys && loftSlideSys.isActive()) {
+        applyModulePose(loftSlideSys.getPose(t, rig, floorY));
       } else if (activity === 'toy' && toysSys && toysSys.isActive()) {
-        const tp = toysSys.getPose(t, rig, floorY, roomRefs);
-        if (tp) {
-          bodyX = tp.bodyX; bodyY = tp.bodyY; bodyZ = tp.bodyZ;
-          bodyRotX = tp.bodyRotX; bodyRotY = tp.bodyRotY; bodyRotZ = tp.bodyRotZ;
-          bodyScaleX = tp.bodyScaleX; bodyScaleY = tp.bodyScaleY; bodyScaleZ = tp.bodyScaleZ;
-          headPitch = tp.headPitch; headRoll = tp.headRoll; headYaw = tp.headYaw;
-          headRoundCompY = tp.headRoundCompY || 1.0;
-          armRX = tp.armRX; armRY = tp.armRY; armRZ = tp.armRZ;
-          armLX = tp.armLX; armLY = tp.armLY; armLZ = tp.armLZ;
-          footRX = tp.footRX || 0; footLX = tp.footLX || 0;
-          targetOpen = tp.targetOpen; targetPuff = tp.targetPuff || 0;
-          hug = tp.hug || 0; squint = tp.squint || 0; noseTwitch = tp.noseTwitch || 0;
-          showFork = !!tp.showFork;
-        }
+        applyModulePose(toysSys.getPose(t, rig, floorY, roomRefs));
       } else if (activity === 'bath' || activity === 'brush') {
         const bp = bathSys.getPose(t, petRubEnergy, floorY);
         if (bp) {
@@ -4080,7 +4415,7 @@
             spawnFX('💧', 44 + Math.random() * 12, 36);
           }
         } else {
-          // ごきげん通常時：気ままに自律おさんぽ・くんくん・ジャンプ・あくび！
+          // ごきげん通常時：気ままに自律おさんぽ・ドアップ覗き込み・ズーミーズ・毛づくろい・コテン転び・ごろーん・ベッドボヨン！
           const ap = autonomy.tick(nowMs, dt, {
             location: state.location,
             energy: state.energy,
@@ -4089,14 +4424,28 @@
           });
           bodyX = ap.x; bodyY = ap.y; bodyZ = ap.z;
           bodyRotX = ap.rotX; bodyRotY = ap.rotY; bodyRotZ = ap.rotZ;
+          if (Number.isFinite(ap.scaleX)) bodyScaleX = ap.scaleX;
+          if (Number.isFinite(ap.scaleY)) bodyScaleY = ap.scaleY;
+          if (Number.isFinite(ap.scaleZ)) bodyScaleZ = ap.scaleZ;
+          if (Number.isFinite(ap.headRoundCompY)) headRoundCompY = ap.headRoundCompY;
           headPitch = ap.headPitch; headYaw = ap.headYaw; headRoll = ap.headRoll;
           armRX = ap.armRX; armRY = ap.armRY; armRZ = ap.armRZ;
           armLX = ap.armLX; armLY = ap.armLY; armLZ = ap.armLZ;
           footRX = ap.footRX; footLX = ap.footLX;
           targetOpen = ap.mouthOpen;
+          if (Number.isFinite(ap.targetPuff)) targetPuff = ap.targetPuff;
+          if (Number.isFinite(ap.hug)) hug = ap.hug;
           squint = ap.squint;
           noseTwitch = ap.noseTwitch;
+          if (ap.behavior && ap.behavior !== 'stand' && ap.behavior !== 'walk') {
+            showFork = false;
+          }
         }
+      }
+
+      // 遊びに来ているおともだち3Dキャラを更新（現在のハムスター位置を見てかけっこ＆ゼロ衝突回避！）
+      if (friendSys) {
+        friendSys.update(nowMs, dt, t, { x: bodyX, y: bodyY, z: bodyZ, rotY: bodyRotY }, state.location);
       }
 
       // 「むにゅっ」減衰スプリング計算（タップ・なでなで時の心地よい伸縮弾性！）
