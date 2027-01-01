@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="robots" content="noindex, nofollow" />
   <meta name="color-scheme" content="light dark" />
   <title>ひつじハムスターのまいにち 3D</title>
   <script type="importmap">
@@ -498,6 +499,8 @@
       gap: 5px;
       font-size: 11.5px;
       color: var(--fg);
+      max-height: 190px;
+      overflow-y: auto;
     }
     .diary-list li {
       padding: 6px 8px;
@@ -516,7 +519,73 @@
       padding: 8px 11px;
       font-size: 12.5px;
       font-weight: 700;
+      font-family: inherit;
     }
+    .backup-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .backup-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+      border-radius: 10px;
+      padding: 7px 6px;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .backup-btn:active { transform: scale(0.97); }
+
+    /* 感情ステータスバッジ（ごきげん・さみしい・すねてる・激おこ） */
+    .emotion-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .emotion-badge[data-emotion="lonely"]  { background: rgba(94, 152, 232, 0.20); color: #3a74c4; }
+    .emotion-badge[data-emotion="sulking"] { background: rgba(235, 160, 52, 0.22); color: #b86f10; }
+    .emotion-badge[data-emotion="angry"]   { background: rgba(224, 68, 86, 0.22);  color: #c92d40; }
+    body.night-ui .emotion-badge[data-emotion="lonely"]  { color: #94c3ff; }
+    body.night-ui .emotion-badge[data-emotion="sulking"] { color: #ffca6e; }
+    body.night-ui .emotion-badge[data-emotion="angry"]   { color: #ff8b99; }
+
+    /* 開発・確認用デバッグUI（DEBUG_MODE = false で非表示） */
+    #debug-bar {
+      position: fixed;
+      left: max(8px, env(safe-area-inset-left));
+      bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px);
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 15;
+      pointer-events: auto;
+    }
+    #debug-bar.show { display: flex; }
+    body.photo-mode #debug-bar { opacity: 0 !important; pointer-events: none !important; }
+    .dbg-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: var(--muted);
+      border-radius: 9px;
+      padding: 4px 7px;
+      font: inherit;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      opacity: 0.78;
+    }
+    .dbg-btn:active { transform: scale(0.95); opacity: 1; }
   </style>
 </head>
 <body>
@@ -539,6 +608,7 @@
         <span id="hud-title">はじめまして</span>
         <span style="opacity: 0.35;">|</span>
         <span id="hud-coins">🪙 60</span>
+        <span id="hud-emotion" class="emotion-badge" data-emotion="happy">😊 ごきげん</span>
       </div>
       <div style="display: flex; gap: 5px;">
         <button type="button" id="btn-photo" class="hud-btn" aria-label="3D記念チェキ撮影">📷</button>
@@ -568,6 +638,13 @@
 
   <div id="speech" role="status" aria-live="polite"></div>
 
+  <!-- 開発・確認用デバッグUI（DEBUG_MODE = true の時のみ表示） -->
+  <aside id="debug-bar" aria-label="開発確認デバッグツール">
+    <button type="button" class="dbg-btn" id="dbg-plus-6h">⏱ +6時間</button>
+    <button type="button" class="dbg-btn" id="dbg-plus-24h">⏱ +24時間</button>
+    <button type="button" class="dbg-btn" id="dbg-reset">🔄 セーブ初期化</button>
+  </aside>
+
   <div id="minigame-hud">
     <span id="mg-time">⏱ 12秒</span>
     <span id="mg-score">🍓 0コ</span>
@@ -578,7 +655,7 @@
     <button type="button" id="pet-done">おわり</button>
   </div>
 
-  <!-- Secondary Popover (Diary, Room Time, Viewer Link) -->
+  <!-- Secondary Popover (Diary, Recipe Book, JSON Backup, Room Time, Viewer Link) -->
   <section id="diary-menu" popover aria-label="にっきとおへや設定">
     <div>
       <p class="sec-h">🪟 おへやの時間帯</p>
@@ -590,8 +667,19 @@
         <button type="button" class="time-btn" data-time="night">よる</button>
       </div>
     </div>
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+      <button type="button" id="btn-recipe-book" class="menu-link" style="background: var(--accent-soft); cursor: pointer;">
+        <span>📖 レシピ図鑑をひらく</span>
+        <span id="recipe-book-count" style="font-size: 11px; color: var(--accent);">0/15</span>
+      </button>
+      <div class="backup-row">
+        <button type="button" id="btn-export-json" class="backup-btn">💾 JSON書き出し</button>
+        <button type="button" id="btn-import-json" class="backup-btn">📂 JSON読み込み</button>
+        <input type="file" id="import-json-file" accept=".json,application/json" style="display: none;" />
+      </div>
+    </div>
     <div>
-      <p class="sec-h">📖 まいにち日記（なかよし経験値 <span id="exp-readout">0/40</span>）</p>
+      <p class="sec-h">📖 まいにち日記（経験値 <span id="exp-readout">0/40</span>）</p>
       <ul class="diary-list" id="diary-list"></ul>
     </div>
     <div style="display: flex; flex-direction: column; gap: 6px;">
@@ -650,15 +738,34 @@
     import { OUTING_SPOTS, createOutingSystem, createAutonomyController } from './js/outing.js';
     import { createBathSystem } from './js/bath.js';
     import { createPhotoStudio } from './js/photo.js';
+    // フェーズ1 コア拡張モジュール（キャラ分離・料理＆無制限倉庫・抽象保存層・Capacitor通知フック・UI）
+    import { getCharacter, pickDialogue } from './src/data/characters.js';
+    import { RECIPES, STARTER_PANTRY } from './src/data/recipes.js';
+    import {
+      loadGameState,
+      saveGameState,
+      resetGameState,
+      appendDiaryEntry,
+      simulateElapsedHours,
+      applyPetRecovery,
+      reconcileByFavoriteMeal,
+      recomputeEmotion,
+      addToPantry,
+      consumeFromPantry,
+      getTotalPantryCount,
+      exportSaveJson,
+      importSaveJson,
+    } from './src/state/storage.js';
+    import { createNotificationService } from './src/services/notificationHooks.js';
+    import { createCookingUI } from './src/ui/cookingUI.js';
+    import { createForageGame } from './src/ui/forageGame.js';
 
     // =========================================================================
-    // 1. Cozy Persistent Game State (localStorage)
+    // 1. 開発設定・キャラデータ・抽象化セーブ層・通知フック
     // =========================================================================
-    const SAVE_KEY = 'sheep_hamster_life_v1';
-    const TITLES = [
-      'はじめまして', 'おやつ仲間', 'ほっぺ友だち', 'ひつじ親友',
-      'ケーキ相棒', 'もぐもぐ名人', 'ずっと一緒', '伝説のひつじハム'
-    ];
+    /** デバッグUI（+6時間 / +24時間 / セーブ初期化）の表示フラグ。公開後に false にするだけで非表示化可能 */
+    const DEBUG_MODE = true;
+
     const TREATS = [
       { id: 'shortcake', name: 'ショートケーキ', emoji: '🍰', cost: 0,  hunger: 26, mood: 16, cream: true,  desc: 'クリームがつくよ！無料' },
       { id: 'seed',      name: 'ひまわりのタネ', emoji: '🌻', cost: 0,  hunger: 18, mood: 12, cream: false, desc: 'カリカリ大好き・無料' },
@@ -681,76 +788,31 @@
       { id: 'shades', name: 'サングラス',   emoji: '🕶️', cost: 50, desc: 'クールに変身！' },
     ];
 
-    function defaultState() {
-      return {
-        hunger: 74,
-        mood: 80,
-        energy: 86,
-        cleanliness: 84,
-        coins: 60,
-        level: 1,
-        exp: 0,
-        eatStyle: 'hamster', // 'hamster' | 'fork'
-        hasCream: true,
-        outfit: 'default',
-        ownedOutfits: ['default'],
-        accessory: 'none',
-        ownedAcc: ['none'],
-        roomTheme: 'cozy',
-        ownedThemes: ['cozy'],
-        bedStyle: 'classic',
-        ownedBeds: ['classic'],
-        ownedFurniture: [],
-        placedFurniture: [],
-        location: 'room',
-        timePref: 'auto',
-        sfx: true,
-        lastSaved: Date.now(),
-        diary: ['🏠 ひつじハムスターとの暮らしがスタート！'],
-      };
-    }
+    // 保存層（src/state/storage.js）経由で読み込み＆経過時間に応じた減衰・拗ね判定を自動実行
+    const loadedBundle = loadGameState(STARTER_PANTRY);
+    let state = loadedBundle.state;
+    const initialElapsedSummary = loadedBundle.elapsedSummary;
 
-    function loadState() {
+    /** 現在お世話中のキャラクター設定（src/data/characters.js から取得・将来オリキャラ切替対応） */
+    let activeChar = getCharacter(state.characterId);
+    const TITLES = activeChar.titles;
+
+    /** 将来の Capacitor Android APK 化時に @capacitor/local-notifications へ差し替え可能な通知フック */
+    const notificationService = createNotificationService({ quietMode: 'skip', debug: DEBUG_MODE });
+
+    function rescheduleCareNotifications() {
       try {
-        const raw = localStorage.getItem(SAVE_KEY);
-        if (!raw) return defaultState();
-        const st = Object.assign(defaultState(), JSON.parse(raw));
-        if (!Array.isArray(st.ownedOutfits) || st.ownedOutfits.length === 0) st.ownedOutfits = ['default'];
-        if (!Array.isArray(st.ownedAcc) || st.ownedAcc.length === 0) st.ownedAcc = ['none'];
-        if (!Array.isArray(st.ownedThemes) || st.ownedThemes.length === 0) st.ownedThemes = ['cozy'];
-        if (!Array.isArray(st.ownedBeds) || st.ownedBeds.length === 0) st.ownedBeds = ['classic'];
-        if (!Array.isArray(st.ownedFurniture)) st.ownedFurniture = [];
-        if (!Array.isArray(st.placedFurniture)) st.placedFurniture = [];
-        if (!st.outfit) st.outfit = 'default';
-        if (!st.roomTheme) st.roomTheme = 'cozy';
-        if (!st.bedStyle) st.bedStyle = 'classic';
-        if (!st.location) st.location = 'room';
-        if (typeof st.cleanliness !== 'number' || Number.isNaN(st.cleanliness)) st.cleanliness = 84;
-        // Gentle offline elapsed decay (never punishes or kills!)
-        const mins = Math.max(0, Math.min(720, (Date.now() - (st.lastSaved || Date.now())) / 60000));
-        if (mins > 2) {
-          st.hunger = Math.max(18, Math.round(st.hunger - mins * 0.14));
-          st.mood   = Math.max(25, Math.round(st.mood - mins * 0.09));
-          st.energy = Math.min(100, Math.round(st.energy + mins * 0.12));
-          st.cleanliness = Math.max(30, Math.round(st.cleanliness - mins * 0.06));
-        }
-        return st;
-      } catch {
-        return defaultState();
-      }
+        notificationService.scheduleCareReminders(state, activeChar, new Date());
+      } catch {}
     }
 
-    const state = loadState();
     function saveState() {
-      state.lastSaved = Date.now();
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
+      saveGameState(state);
     }
 
+    /** 日時付きで「にっき」に最大400件（約1年分）まで自動記録する */
     function addDiary(msg) {
-      const d = new Date();
-      const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      state.diary.unshift(`${ts} ${msg}`);
-      if (state.diary.length > 14) state.diary.length = 14;
+      appendDiaryEntry(state, msg, new Date());
       renderDiary();
     }
 
@@ -761,13 +823,15 @@
       while (state.exp >= expNeeded(state.level)) {
         state.exp -= expNeeded(state.level);
         state.level++;
+        const titles = activeChar.titles;
         playChime([523, 659, 784, 1046], 0.09);
         say(`🎉 なかよしLv.${state.level}になったよ！`);
-        addDiary(`✨ なかよしLv.${state.level}「${TITLES[Math.min(TITLES.length - 1, state.level - 1)]}」にアップ！`);
+        addDiary(`✨ なかよしLv.${state.level}「${titles[Math.min(titles.length - 1, state.level - 1)]}」にアップ！`);
         spawnBurstFX('✨', 6);
       }
       updateHUD();
       saveState();
+      rescheduleCareNotifications();
     }
 
     // =========================================================================
@@ -2032,6 +2096,8 @@
         state.hasCream = true;
         state.cleanliness = Math.max(10, state.cleanliness - 6);
       }
+      triggerSquish(0.8);
+      recomputeEmotion(state, 0, { allowMoodRecovery: true });
 
       const styleLabel = state.eatStyle === 'hamster' ? 'ハムスター食い' : 'フォーク食べ';
       say(state.eatStyle === 'hamster' ? `${treat.emoji} ハムハムハム…おいし〜！！` : `${treat.emoji} フォークであ〜ん！もぐもぐ…`, 3200);
@@ -2216,9 +2282,194 @@
 
     document.getElementById('pet-done').addEventListener('click', () => setCareMode('none'));
 
+    // =========================================================================
+    // 7b. 「むにゅっ」伸縮スプリング＆感情連動リアクション・仲直り処理
+    // =========================================================================
+    let squishAmount = 0; // 正の値で横にむにゅっと潰れて縦に少し縮む弾性変形量
+    let squishVel = 0;
+    let lastEmotionFxAt = 0;
+    let directTapStart = null;
+
+    /** 3Dキャラクターを「むにゅっ」と可愛く弾ませる */
+    function triggerSquish(strength = 1.0) {
+      squishVel += 11.5 * strength;
+    }
+
+    /** 現在の感情（怒る・拗ねる・寂しがる・ごきげん）に応じたパーティクル絵文字を返す */
+    function pickEmotionParticle(emotion, nearReconcile = false) {
+      if (emotion === 'angry') return nearReconcile ? '💛' : (Math.random() < 0.7 ? '💢' : '⚡');
+      if (emotion === 'sulking') return nearReconcile ? '💛' : (Math.random() < 0.65 ? '💨' : '💢');
+      if (emotion === 'lonely') return nearReconcile ? '💗' : (Math.random() < 0.65 ? '💧' : '🥺');
+      return Math.random() < 0.75 ? '💖' : '✨';
+    }
+
+    /**
+     * なでなで（直接タップ or おせわモードのさすり）による仲直り判定と感情別リアクション
+     * - 拗ね／寂しがり／激おこ中は petRecovery を進め、規定回数で仲直り！
+     */
+    function handlePetEmotionProgress(xPct, yPct) {
+      const cfg = activeChar.recoveryConfig || { sulk1PetsNeeded: 3, sulk2PetsNeeded: 5 };
+      if (state.sulkLevel > 0) {
+        const prevEmo = state.emotion;
+        const rec = applyPetRecovery(state, cfg.sulk1PetsNeeded, cfg.sulk2PetsNeeded);
+        if (rec.reconciled) {
+          triggerSquish(1.35);
+          playChime([523, 659, 784, 1046], 0.065);
+          spawnBurstFX('💖', 6);
+          spawnBurstFX('🎉', 4);
+          say(pickDialogue(activeChar, 'reconcileByPet'), 3400);
+          addDiary(`🤝 なでなでして「${activeChar.name}」と仲直りできた！`);
+          gainBond(15, 10);
+          return true;
+        }
+        const remain = Math.max(1, rec.needed - rec.progress);
+        const fx = pickEmotionParticle(prevEmo, remain <= 1);
+        spawnFX(fx, xPct, yPct);
+        playTone(prevEmo === 'angry' ? 280 + rec.progress * 38 : 480 + rec.progress * 45, 0.075, 'triangle', 0.05);
+        const cat = prevEmo === 'angry' ? 'petWhileAngry' : (prevEmo === 'lonely' ? 'petWhileLonely' : 'petWhileSulking');
+        say(`${pickDialogue(activeChar, cat)}（あと${remain}回なでて…）`, 2300);
+        updateHUD();
+        saveState();
+        return false;
+      }
+
+      // ごきげん通常時
+      state.mood = Math.min(100, state.mood + 5);
+      playTone(680 + Math.random() * 180, 0.08, 'sine', 0.05);
+      spawnFX(pickEmotionParticle('happy'), xPct, yPct);
+      if (Math.random() < 0.45) say(pickDialogue(activeChar, 'petWhileHappy'), 2000);
+      gainBond(4, 2);
+      return false;
+    }
+
+    // 料理・図鑑・食材さがし UI 共通のWeb Audio効果音ディスパッチャ
+    function playUiSfx(kind) {
+      ensureAudio();
+      if (kind === 'tap') playTone(560, 0.045, 'triangle', 0.045);
+      else if (kind === 'mix') playTone(380 + Math.random() * 240, 0.05, 'triangle', 0.055);
+      else if (kind === 'pop') playTone(640 + Math.random() * 220, 0.06, 'sine', 0.055);
+      else if (kind === 'rare') playChime([659, 880, 1174], 0.05);
+      else if (kind === 'start') playChime([440, 554, 659], 0.05);
+      else if (kind === 'done') playChime([523, 659, 784], 0.06);
+      else if (kind === 'fanfare') playChime([523, 659, 784, 1046], 0.07);
+      else if (kind === 'error') playTone(210, 0.12, 'sine', 0.06);
+    }
+
+    // =========================================================================
+    // 7c. 「ごはん2段構え（料理＆レシピ図鑑）」＋「🧺 食材さがしミニゲーム」接続
+    // =========================================================================
+    const forageGame = createForageGame({
+      getState: () => state,
+      getCharacter: () => activeChar,
+      onComplete: ({ zone, gainedMap, totalCount, rareCount }) => {
+        // 収穫した食材を無制限の食材倉庫（state.pantry）へそのまま追加！
+        addToPantry(state, gainedMap);
+        state.totalForages = (state.totalForages || 0) + 1;
+        const coinReward = 6 + Math.min(20, totalCount * 2 + rareCount * 3);
+        const totalInWarehouse = getTotalPantryCount(state);
+        const zName = zone ? `${zone.emoji}${zone.name}` : '食材さがし';
+        addDiary(`🧺 ${zName}で食材を${totalCount}コ収穫！（倉庫合計 ${totalInWarehouse}コ）`);
+        say(pickDialogue(activeChar, 'forageDone'), 2800);
+        gainBond(8 + totalCount, coinReward);
+        cookingUI.refresh();
+      },
+      onGoCook: () => {
+        cookingUI.openFoodModal('cook');
+      },
+      playSfx: playUiSfx,
+    });
+
+    const cookingUI = createCookingUI({
+      getState: () => state,
+      getCharacter: () => activeChar,
+      treats: TREATS,
+      onSelectEatStyle: (style) => {
+        state.eatStyle = style;
+        saveState();
+      },
+      onQuickFeed: (treat) => {
+        cookingUI.closeFoodModal();
+        startFeeding(treat);
+      },
+      onConsumeIngredients: (ingredientIds) => {
+        const ok = consumeFromPantry(state, ingredientIds);
+        if (ok) {
+          saveState();
+          updateHUD();
+        }
+        return ok;
+      },
+      onDishCompleted: ({ recipe, isFavorite, isMystery, isNewDiscovery, canInstantReconcile }) => {
+        // 1. レシピ図鑑への登録と作成回数の記録（失敗の珍料理もぜんぶ図鑑に埋まる！）
+        if (!Array.isArray(state.discoveredRecipes)) state.discoveredRecipes = [];
+        if (!state.recipeCounts || typeof state.recipeCounts !== 'object') state.recipeCounts = {};
+        if (!state.discoveredRecipes.includes(recipe.id)) state.discoveredRecipes.push(recipe.id);
+        state.recipeCounts[recipe.id] = (state.recipeCounts[recipe.id] || 0) + 1;
+        state.totalMealsCooked = (state.totalMealsCooked || 0) + 1;
+
+        // 2. 3Dハムスターの食べるアニメーション準備
+        if (activity === 'sleep') wakeUp();
+        setCareMode('none');
+        setDisplayedTreat(recipe.treatVisualId || 'shortcake');
+        activity = 'eat';
+        activityUntil = performance.now() + 5600;
+        autonomy.resetToCenter(rig.basePos);
+        focusCamera('center');
+        triggerSquish(1.1);
+
+        // 3. ステータス回復＆大好物での一発仲直り判定！
+        state.hunger = Math.min(100, state.hunger + (recipe.hunger || 24));
+        state.mood = Math.min(100, state.mood + (recipe.mood || 18));
+        if (recipe.energy) state.energy = Math.min(100, state.energy + recipe.energy);
+        if (recipe.treatVisualId === 'shortcake' || recipe.treatVisualId === 'pudding') state.hasCream = true;
+
+        const wasSulking = state.sulkLevel > 0;
+        let didFavoriteReconcile = false;
+        if (wasSulking && (isFavorite || canInstantReconcile)) {
+          didFavoriteReconcile = reconcileByFavoriteMeal(state);
+        } else {
+          recomputeEmotion(state, 0, { allowMoodRecovery: true });
+        }
+
+        // 4. セリフ・にっき・ボーナス報酬
+        const newTag = isNewDiscovery ? '【図鑑NEW!】' : '';
+        if (didFavoriteReconcile) {
+          say(pickDialogue(activeChar, 'reconcileByFavorite'), 3600);
+          addDiary(`💖 大好物「${recipe.emoji}${recipe.name}」を作って一発で仲直りした！${newTag}`);
+          playUiSfx('fanfare');
+          spawnBurstFX('💖', 7);
+          spawnBurstFX('🎉', 4);
+        } else if (isFavorite) {
+          say(pickDialogue(activeChar, 'eatFavorite'), 3400);
+          addDiary(`🌟 大好物「${recipe.emoji}${recipe.name}」をいっしょに作ってペロリ！${newTag}`);
+          playUiSfx('fanfare');
+          spawnBurstFX('✨', 6);
+        } else if (isMystery) {
+          say(pickDialogue(activeChar, 'eatMystery'), 3400);
+          addDiary(`🎲 珍料理「${recipe.emoji}${recipe.name}」が完成＆図鑑に登録！${newTag}`);
+          playUiSfx('done');
+          spawnBurstFX('❓', 4);
+        } else {
+          say(pickDialogue(activeChar, 'eatTasty'), 3200);
+          addDiary(`🍳 「${recipe.emoji}${recipe.name}」をいっしょに作って食べた！${newTag}`);
+          playUiSfx('done');
+          spawnBurstFX('🎵', 5);
+        }
+        gainBond((recipe.exp || 14) + (isNewDiscovery ? 10 : 0), (recipe.coins || 10) + (isFavorite ? 6 : 0));
+      },
+      onOpenForage: () => {
+        cookingUI.closeFoodModal();
+        forageGame.open();
+      },
+      playSfx: playUiSfx,
+    });
+
+    // 3D画面への直接タップ（通常時でもむにゅっ＋なでなで反応！）＆ケアモードのドラッグさすり
     renderer.domElement.addEventListener('pointerdown', (e) => {
       ensureAudio();
-      if (!petMode || !loadedModel) return;
+      if (!loadedModel) return;
+      directTapStart = { x: e.clientX, y: e.clientY, time: performance.now() };
+      if (!petMode) return;
       isRubbing = true;
       lastRubPt = { x: e.clientX, y: e.clientY };
     });
@@ -2254,6 +2505,7 @@
 
         if (petRewardAccum > 85) {
           petRewardAccum = 0;
+          triggerSquish(0.55);
           state.mood = Math.min(100, state.mood + (careMode === 'brush' ? 6 : 4));
           playTone(careMode === 'bath' ? (540 + Math.random() * 260) : (720 + Math.random() * 220), 0.06, 'sine', 0.045);
           spawnFX(careMode === 'bath' ? '🫧' : '✨', xPct, yPct);
@@ -2275,13 +2527,14 @@
         return;
       }
 
-      // Standard Petting & Wiping cream off cheeks!
+      // 通常なでなで＆ほっぺのクリーム拭き
       if (state.hasCream) {
         petWipeProgress += dist;
         if (petWipeProgress > 140) {
           state.hasCream = false;
           petWipeProgress = 0;
           state.cleanliness = Math.min(100, state.cleanliness + 14);
+          triggerSquish(0.9);
           petBannerText.textContent = '✨ きれいになった！もっとなでなでしてね';
           say('✨ ほっぺのクリームきれいになった〜！ありがとう！', 3000);
           addDiary('✨ ほっぺのクリームをふきふきしてもらった！');
@@ -2293,24 +2546,60 @@
 
       if (petRewardAccum > 95) {
         petRewardAccum = 0;
-        state.mood = Math.min(100, state.mood + 5);
-        playTone(680 + Math.random() * 180, 0.08, 'sine', 0.05);
-        spawnFX('💖', xPct, yPct);
-        gainBond(4, 2);
+        triggerSquish(0.75);
+        handlePetEmotionProgress(xPct, yPct);
       }
     });
 
+    // 通常モード（カメラ自由回転中）でも3Dキャラをちょんっとタップすれば「むにゅっ」＋なでなで仲直り！
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (directTapStart && !petMode && !photoStudio.isOpen() && !mgActive && loadedModel) {
+        const moveDist = Math.hypot(e.clientX - directTapStart.x, e.clientY - directTapStart.y);
+        const dtTap = performance.now() - directTapStart.time;
+        if (moveDist < 12 && dtTap < 360) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          const ndc = new THREE.Vector2(
+            ((e.clientX - rect.left) / rect.width) * 2 - 1,
+            -((e.clientY - rect.top) / rect.height) * 2 + 1
+          );
+          raycaster.setFromCamera(ndc, camera);
+          if (raycaster.intersectObject(loadedModel, true).length > 0) {
+            triggerSquish(1.1);
+            petRubEnergy = Math.min(1.0, petRubEnergy + 0.55);
+            const xPct = (e.clientX / window.innerWidth) * 100;
+            const yPct = (e.clientY / window.innerHeight) * 100;
+            handlePetEmotionProgress(xPct, yPct);
+          }
+        }
+      }
+      directTapStart = null;
+    });
+
     window.addEventListener('pointerup', () => { isRubbing = false; lastRubPt = null; });
-    window.addEventListener('pointercancel', () => { isRubbing = false; lastRubPt = null; });
+    window.addEventListener('pointercancel', () => { isRubbing = false; lastRubPt = null; directTapStart = null; });
 
     // =========================================================================
     // 8. UI Rendering (HUD, Bottom Dock, Contextual Trays, Diary)
     // =========================================================================
+    const EMOTION_LABELS = {
+      happy:   '😊 ごきげん',
+      lonely:  '🥺 さみしい',
+      sulking: '😤 すねてる',
+      angry:   '💢 激おこ',
+    };
+
     function updateHUD() {
-      const title = TITLES[Math.min(TITLES.length - 1, state.level - 1)];
+      const titles = activeChar.titles || TITLES;
+      const title = titles[Math.min(titles.length - 1, state.level - 1)];
       document.getElementById('hud-lv').textContent = `⭐ Lv.${state.level}`;
       document.getElementById('hud-title').textContent = title;
       document.getElementById('hud-coins').textContent = `🪙 ${state.coins}`;
+      const emoEl = document.getElementById('hud-emotion');
+      if (emoEl) {
+        const emo = state.emotion || 'happy';
+        emoEl.dataset.emotion = emo;
+        emoEl.textContent = EMOTION_LABELS[emo] || EMOTION_LABELS.happy;
+      }
       document.getElementById('val-hunger').textContent = Math.round(state.hunger);
       document.getElementById('val-mood').textContent = Math.round(state.mood);
       document.getElementById('val-energy').textContent = Math.round(state.energy);
@@ -2321,6 +2610,11 @@
       document.getElementById('bar-clean').style.width = `${state.cleanliness}%`;
       document.getElementById('exp-readout').textContent = `${state.exp}/${expNeeded(state.level)}`;
       document.getElementById('btn-sfx').textContent = state.sfx ? '🔊' : '🔇';
+      const rbCount = document.getElementById('recipe-book-count');
+      if (rbCount) {
+        const discovered = Array.isArray(state.discoveredRecipes) ? state.discoveredRecipes.length : 0;
+        rbCount.textContent = `${discovered}/${RECIPES.length}`;
+      }
     }
 
     function renderDiary() {
@@ -2417,6 +2711,10 @@
           </div>
           ${playSub === 'games' ? `
             <div class="tray-grid">
+              <button type="button" class="tray-card" id="act-forage">
+                <span class="tray-emoji">🧺</span>
+                <div><div class="tray-name">食材さがし</div><div class="tray-sub">15秒収穫→無制限倉庫へ！</div></div>
+              </button>
               <button type="button" class="tray-card" id="act-catch">
                 <span class="tray-emoji">🍓</span>
                 <div><div class="tray-name">おやつキャッチ</div><div class="tray-sub">12秒ミニゲーム・🪙稼げる!</div></div>
@@ -2437,10 +2735,6 @@
                 <span class="tray-emoji">🎤</span>
                 <div><div class="tray-name">声まね口パク</div><div class="tray-sub">マイクで連動！</div></div>
               </button>
-              <button type="button" class="tray-card" id="act-photo">
-                <span class="tray-emoji">📷</span>
-                <div><div class="tray-name">記念チェキ</div><div class="tray-sub">かわいく撮影＆保存</div></div>
-              </button>
             </div>` : `
             <div class="tray-grid">
               ${OUTING_SPOTS.map((sp) => `
@@ -2458,6 +2752,7 @@
           openTab = null; openTrayFor('play');
         }));
         if (playSub === 'games') {
+          document.getElementById('act-forage')?.addEventListener('click', () => { closeTray(); forageGame.open(); });
           document.getElementById('act-catch')?.addEventListener('click', startMiniGame);
           document.getElementById('act-wheel')?.addEventListener('click', () => startWheelPlay(false));
           document.getElementById('act-walk')?.addEventListener('click', () => {
@@ -2480,7 +2775,6 @@
             closeTray();
           });
           document.getElementById('act-mic')?.addEventListener('click', () => { closeTray(); startMicActivity(); });
-          document.getElementById('act-photo')?.addEventListener('click', () => { closeTray(); photoStudio.open(); });
         } else {
           trayEl.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => {
             goToLocation(b.dataset.loc);
@@ -2696,7 +2990,12 @@
       if (!btn || mgActive) return;
       const tab = btn.dataset.tab;
       if (activity === 'mic') { stopMic(); activity = 'idle'; }
-      if (tab === 'sleep') {
+      if (tab === 'feed') {
+        // ごはんボタン → 2段構えモーダル（すぐあげる ／ いっしょにつくる）を開く
+        closeTray();
+        setCareMode('none');
+        cookingUI.openFoodModal('quick');
+      } else if (tab === 'sleep') {
         closeTray();
         setCareMode('none');
         if (activity === 'sleep') {
@@ -2741,6 +3040,127 @@
       saveState();
     });
 
+    // にっき＆設定ポップオーバー内：レシピ図鑑＆1年分のJSONバックアップ（書き出し／読み込み）
+    const diaryMenuEl = document.getElementById('diary-menu');
+    function closeDiaryPopover() {
+      try { if (diaryMenuEl && typeof diaryMenuEl.hidePopover === 'function') diaryMenuEl.hidePopover(); } catch {}
+    }
+
+    document.getElementById('btn-recipe-book').addEventListener('click', () => {
+      ensureAudio();
+      closeDiaryPopover();
+      cookingUI.openRecipeBook();
+    });
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      ensureAudio();
+      const jsonStr = exportSaveJson(state);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sheep-hamster-save-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      say('💾 セーブデータをJSONファイルに書き出したよ！', 2600);
+      playUiSfx('done');
+    });
+
+    const importFileInput = document.getElementById('import-json-file');
+    document.getElementById('btn-import-json').addEventListener('click', () => {
+      ensureAudio();
+      importFileInput.value = '';
+      importFileInput.click();
+    });
+
+    function applyFullStateToScene() {
+      activeChar = getCharacter(state.characterId);
+      applyOutfit(state.outfit);
+      applyAccessory(state.accessory);
+      decorSys.applyTheme(state.roomTheme);
+      decorSys.applyBedStyle(state.bedStyle);
+      decorSys.applyFurniture(state.placedFurniture);
+      outingSys.setLocation(state.location);
+      applyRoomAtmosphere(activity === 'sleep');
+      updateHUD();
+      renderDiary();
+      cookingUI.refresh();
+      rescheduleCareNotifications();
+    }
+
+    importFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = importSaveJson(text, STARTER_PANTRY);
+        if (!res.ok) {
+          say(`⚠️ 読み込み失敗：${res.error || 'JSON形式を確認してね'}`, 3200);
+          playUiSfx('error');
+          return;
+        }
+        state = res.state;
+        activity = 'idle';
+        setCareMode('none');
+        applyFullStateToScene();
+        closeDiaryPopover();
+        say('📂 バックアップからセーブデータを復元したよ！', 3000);
+        playUiSfx('fanfare');
+      } catch {
+        say('⚠️ ファイルの読み込みに失敗しました', 3000);
+        playUiSfx('error');
+      }
+    });
+
+    // 開発・確認用デバッグUI（DEBUG_MODE = true の時だけ画面左下に表示）
+    const debugBarEl = document.getElementById('debug-bar');
+    if (DEBUG_MODE && debugBarEl) {
+      debugBarEl.classList.add('show');
+
+      const runTimeSkip = (hours) => {
+        ensureAudio();
+        if (activity === 'sleep') wakeUp();
+        setCareMode('none');
+        activity = 'idle';
+        autonomy.resetToCenter(rig.basePos);
+        focusCamera('center');
+        const info = simulateElapsedHours(state, hours);
+        saveState();
+        updateHUD();
+        rescheduleCareNotifications();
+        const emo = state.emotion || 'happy';
+        const line = pickDialogue(activeChar, emo === 'angry' ? 'angry' : (emo === 'lonely' ? 'lonely' : (emo === 'sulking' ? 'sulking' : 'happy')));
+        say(`⏱ +${hours}時間経過 → ${EMOTION_LABELS[emo]}「${line}」`, 3800);
+        addDiary(`⏱ [テスト] ${hours}時間放置を再現（状態：${EMOTION_LABELS[emo]}）`);
+        if (state.sulkLevel >= 2) {
+          playTone(185, 0.16, 'sawtooth', 0.05);
+          spawnBurstFX('💢', 5);
+        } else if (state.sulkLevel === 1) {
+          playTone(320, 0.12, 'triangle', 0.05);
+          spawnBurstFX(emo === 'lonely' ? '💧' : '💨', 4);
+        }
+      };
+
+      document.getElementById('dbg-plus-6h')?.addEventListener('click', () => runTimeSkip(6));
+      document.getElementById('dbg-plus-24h')?.addEventListener('click', () => runTimeSkip(24));
+      document.getElementById('dbg-reset')?.addEventListener('click', () => {
+        ensureAudio();
+        if (!window.confirm('セーブデータを初期状態に戻しますか？（テスト用）')) return;
+        state = resetGameState(STARTER_PANTRY);
+        activity = 'idle';
+        setCareMode('none');
+        autonomy.resetToCenter(rig.basePos);
+        focusCamera('center');
+        applyFullStateToScene();
+        say('🔄 セーブデータを初期化したよ！はじめまして！', 2800);
+        playUiSfx('done');
+      });
+    }
+
     let camGoal = null;
     controls.addEventListener('start', () => { camGoal = null; });
 
@@ -2781,17 +3201,21 @@
     }
     document.getElementById('btn-reset-cam').addEventListener('click', resetCamera);
 
-    // Gentle live life-tick every 8 seconds (recovery while sleeping, cozy idle remarks)
+    // 8秒ごとのゆるやかな生活ティック（睡眠中の回復＆放置時の感情・セリフ連動）
     setInterval(() => {
       if (activity === 'sleep') {
         state.energy = Math.min(100, state.energy + 6);
         state.mood = Math.min(100, state.mood + 2);
       } else if (activity === 'idle') {
-        state.hunger = Math.max(10, state.hunger - 0.5);
-        state.mood = Math.max(15, state.mood - 0.3);
+        state.hunger = Math.max(8, state.hunger - 0.5);
+        state.mood = Math.max(10, state.mood - 0.3);
         state.cleanliness = Math.max(15, state.cleanliness - 0.35);
-        if (Math.random() < 0.25 && !speechEl.classList.contains('show') && !photoStudio.isOpen()) {
-          if (state.hunger < 35) say('🍰 おなかぺこぺこ…なにか食べたいな〜');
+        recomputeEmotion(state, 0);
+        if (Math.random() < 0.28 && !speechEl.classList.contains('show') && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen()) {
+          if (state.emotion === 'angry') say(pickDialogue(activeChar, 'angry'));
+          else if (state.emotion === 'sulking') say(pickDialogue(activeChar, 'sulking'));
+          else if (state.emotion === 'lonely') say(pickDialogue(activeChar, 'lonely'));
+          else if (state.hunger < 35) say('🍰 おなかぺこぺこ…なにか食べたいな〜');
           else if (state.cleanliness < 45) say('🛁 そろそろあわあわおふろに入りたいな〜');
           else if (state.energy < 30) say('💤 ちょっとねむくなってきちゃった…');
           else if (state.hasCream) say('🤍 ほっぺにクリームついてない？');
@@ -2901,13 +3325,30 @@
           showFork = false;
         }
       } else if (petRubEnergy > 0.04) {
-        squint = 0.85 * Math.min(1, petRubEnergy * 1.6);
-        headRoll = 0.14 * Math.sin(t * 7.5) * petRubEnergy;
-        headPitch = -0.07 * petRubEnergy;
-        targetOpen = 0.42 * petRubEnergy;
-        armRZ = -0.22 * petRubEnergy;
-        armLZ = 0.22 * petRubEnergy;
-        bodyY += 0.0020 * Math.abs(Math.sin(t * 7.5)) * petRubEnergy;
+        if (state.sulkLevel >= 2 || state.emotion === 'angry') {
+          // 激おこ中になでられると、まだそっぽ向きつつ少しずつ振り向いていく！
+          const thaw = Math.min(1, (state.petRecovery || 0) / 5);
+          bodyRotY = Math.PI * (0.85 - 0.55 * thaw);
+          bodyRotX = 0.16 * (1 - thaw);
+          headYaw = -0.18 * (1 - thaw);
+          targetPuff = 0.7 * (1 - thaw);
+          squint = 0.70;
+          showFork = false;
+        } else if (state.sulkLevel === 1) {
+          const thaw = Math.min(1, (state.petRecovery || 0) / 3);
+          bodyRotY = state.emotion === 'sulking' ? -0.52 * (1 - thaw) : 0;
+          headRoll = 0.12 * Math.sin(t * 7.5) * petRubEnergy;
+          squint = 0.62;
+          showFork = false;
+        } else {
+          squint = 0.85 * Math.min(1, petRubEnergy * 1.6);
+          headRoll = 0.14 * Math.sin(t * 7.5) * petRubEnergy;
+          headPitch = -0.07 * petRubEnergy;
+          targetOpen = 0.42 * petRubEnergy;
+          armRZ = -0.22 * petRubEnergy;
+          armLZ = 0.22 * petRubEnergy;
+          bodyY += 0.0020 * Math.abs(Math.sin(t * 7.5)) * petRubEnergy;
+        }
       } else if (activity === 'eat') {
         showPlate = true;
         if (state.eatStyle === 'hamster') {
@@ -3078,23 +3519,107 @@
         armRX = -0.25; armRZ = -0.25; armLX = -0.25; armLZ = 0.25;
         targetOpen = 0.35 + 0.25 * Math.sin(t * 6.0);
       } else {
-        // Autonomous cute wandering, sniffing, happy hopping, and sleepy yawns!
-        const ap = autonomy.tick(nowMs, dt, {
-          location: state.location,
-          energy: state.energy,
-          hunger: state.hunger,
-          basePos: rig.basePos,
-        });
-        bodyX = ap.x; bodyY = ap.y; bodyZ = ap.z;
-        bodyRotX = ap.rotX; bodyRotY = ap.rotY; bodyRotZ = ap.rotZ;
-        headPitch = ap.headPitch; headYaw = ap.headYaw; headRoll = ap.headRoll;
-        armRX = ap.armRX; armRY = ap.armRY; armRZ = ap.armRZ;
-        armLX = ap.armLX; armLY = ap.armLY; armLZ = ap.armLZ;
-        footRX = ap.footRX; footLX = ap.footLX;
-        targetOpen = ap.mouthOpen;
-        squint = ap.squint;
-        noseTwitch = ap.noseTwitch;
+        // 3段階の拗ね＋感情（怒る・拗ねる・寂しがる・ごきげん）に応じた3Dモデル演出！
+        if (state.sulkLevel >= 2 || state.emotion === 'angry') {
+          // 激おこ（怒る）：壁側（後ろ・そっぽ）を向いて小さく丸まりぷるぷる震える
+          const shiver = Math.sin(t * 24.0);
+          bodyX = rig.basePos.x;
+          bodyY = rig.basePos.y;
+          bodyZ = rig.basePos.z - 0.014;
+          bodyScaleX = 0.94; bodyScaleY = 0.84; bodyScaleZ = 0.96;
+          bodyRotY = Math.PI * 0.88; // 壁側・後ろ向き（そっぽ）
+          bodyRotX = 0.22;           // 丸まり前傾
+          bodyRotZ = 0.032 * shiver; // ぷるぷる怒り震え
+          headPitch = 0.24;
+          headYaw = -0.14;
+          headRoll = 0.05 * shiver;
+          armRX = -0.15; armRY = 0.55; armRZ = -0.25;
+          armLX = -0.15; armLY = -0.55; armLZ = 0.25;
+          hug = 0.55;
+          targetOpen = 0.06;
+          targetPuff = 0.82; // ぷくーっと怒りほっぺ
+          squint = 0.72;     // ジト睨み目
+          showFork = false;
+          if (nowMs - lastEmotionFxAt > 2400 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen()) {
+            lastEmotionFxAt = nowMs;
+            spawnFX('💢', 48 + Math.random() * 10, 32);
+          }
+        } else if (state.sulkLevel === 1 && state.emotion === 'sulking') {
+          // ちょい拗ね：少し斜め横を向いてジト目＆ぷくっと頬ふくらみ（ときどきチラ見）
+          const peek = Math.sin(t * 0.95);
+          bodyX = rig.basePos.x;
+          bodyY = rig.basePos.y + 0.0008 * Math.sin(t * 2.0);
+          bodyZ = rig.basePos.z;
+          bodyScaleX = 0.98; bodyScaleY = 0.95; bodyScaleZ = 0.98;
+          bodyRotY = -0.68; // 斜め横を向く
+          bodyRotX = 0.06;
+          headYaw = -0.22 + (peek > 0.65 ? 0.34 * (peek - 0.65) : 0); // ときどきチラッとこっちを見る
+          headPitch = 0.08;
+          headRoll = -0.10;
+          armRX = -0.05; armRY = 0.32; armRZ = -0.18;
+          armLX = -0.05; armLY = -0.32; armLZ = 0.18;
+          targetOpen = 0.08;
+          targetPuff = 0.65;
+          squint = 0.52; // ジト目
+          showFork = false;
+          if (nowMs - lastEmotionFxAt > 3000 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen()) {
+            lastEmotionFxAt = nowMs;
+            spawnFX('💨', 54 + Math.random() * 8, 35);
+          }
+        } else if (state.sulkLevel === 1 && state.emotion === 'lonely') {
+          // 寂しがる：しょんぼりうつむいて小さく揺れる＋うるうる半目＋涙エフェクト
+          const sigh = Math.sin(t * 1.45);
+          bodyX = rig.basePos.x;
+          bodyY = rig.basePos.y + 0.0008 * sigh;
+          bodyZ = rig.basePos.z;
+          bodyScaleX = 0.96; bodyScaleY = 0.91; bodyScaleZ = 0.96;
+          bodyRotY = 0.12 * Math.sin(t * 0.6);
+          bodyRotX = 0.14;
+          headPitch = 0.26 + 0.03 * sigh; // しょんぼりうつむき
+          headRoll = 0.09 * sigh;
+          armRX = -0.18; armRY = 0.45; armRZ = -0.15;
+          armLX = -0.18; armLY = -0.45; armLZ = 0.15;
+          hug = 0.45;
+          targetOpen = 0.10;
+          squint = 0.36;
+          showFork = false;
+          if (nowMs - lastEmotionFxAt > 2800 && !photoStudio.isOpen() && !cookingUI.isOpen() && !forageGame.isOpen()) {
+            lastEmotionFxAt = nowMs;
+            spawnFX('💧', 44 + Math.random() * 12, 36);
+          }
+        } else {
+          // ごきげん通常時：気ままに自律おさんぽ・くんくん・ジャンプ・あくび！
+          const ap = autonomy.tick(nowMs, dt, {
+            location: state.location,
+            energy: state.energy,
+            hunger: state.hunger,
+            basePos: rig.basePos,
+          });
+          bodyX = ap.x; bodyY = ap.y; bodyZ = ap.z;
+          bodyRotX = ap.rotX; bodyRotY = ap.rotY; bodyRotZ = ap.rotZ;
+          headPitch = ap.headPitch; headYaw = ap.headYaw; headRoll = ap.headRoll;
+          armRX = ap.armRX; armRY = ap.armRY; armRZ = ap.armRZ;
+          armLX = ap.armLX; armLY = ap.armLY; armLZ = ap.armLZ;
+          footRX = ap.footRX; footLX = ap.footLX;
+          targetOpen = ap.mouthOpen;
+          squint = ap.squint;
+          noseTwitch = ap.noseTwitch;
+        }
       }
+
+      // 「むにゅっ」減衰スプリング計算（タップ・なでなで時の心地よい伸縮弾性！）
+      if (Math.abs(squishAmount) > 0.0005 || Math.abs(squishVel) > 0.0005) {
+        const springAcc = -160.0 * squishAmount - 13.5 * squishVel;
+        squishVel += springAcc * dt;
+        squishAmount += squishVel * dt;
+        squishAmount = Math.max(-0.45, Math.min(0.45, squishAmount));
+      } else {
+        squishAmount = 0;
+        squishVel = 0;
+      }
+      const sqX = 1.0 + squishAmount * 0.16;
+      const sqY = 1.0 - squishAmount * 0.18;
+      const sqZ = 1.0 + squishAmount * 0.14;
 
       wheelSpeed *= Math.pow(0.14, dt);
       if (roomRefs.wheelRim) roomRefs.wheelRim.rotation.z -= wheelSpeed * dt;
@@ -3116,7 +3641,7 @@
       smoothPuff += (targetPuff - smoothPuff) * 0.12;
 
       rig.root.position.lerp(new THREE.Vector3(bodyX, bodyY, bodyZ), 0.16);
-      rig.root.scale.lerp(new THREE.Vector3(bodyScaleX, bodyScaleY, bodyScaleZ), 0.16);
+      rig.root.scale.lerp(new THREE.Vector3(bodyScaleX * sqX, bodyScaleY * sqY, bodyScaleZ * sqZ), 0.22);
       rig.root.rotation.x += (bodyRotX - rig.root.rotation.x) * 0.16;
       let dRotY = bodyRotY - rig.root.rotation.y;
       while (dRotY > Math.PI) dRotY -= Math.PI * 2;
@@ -3162,7 +3687,7 @@
         rig.heldTreatHolder.rotation.set(0.28, heldTilt, heldTilt * 0.4);
       }
 
-      // Eyes (blinking / happy squint / sleeping closed)
+      // Eyes (blinking / happy squint / jito-me / sleeping closed)
       let eyeScaleY = 1.0 - 0.86 * squint;
       if (squint < 0.8) {
         const be = nowMs - nextBlinkAt;
@@ -3186,10 +3711,10 @@
       }
     }
 
-    // Load GLB model
+    // キャラクター設定（src/data/characters.js）からモデルURLを読み込み
     const loader = new GLTFLoader();
     loader.load(
-      './models/sheep_hamster_plushie.glb?v=3',
+      activeChar.modelUrl,
       (gltf) => {
         loadedModel = gltf.scene;
         loadedModel.traverse((o) => {
@@ -3206,11 +3731,22 @@
         renderDiary();
         applyRoomAtmosphere(false);
         resetCamera();
+        rescheduleCareNotifications();
 
         document.getElementById('prog-fill').style.width = '100%';
         document.getElementById('prog-text').textContent = '100%';
         document.getElementById('loader').classList.add('hidden');
-        say(state.hasCream ? '🍰 ほっぺにクリームついてるよ〜！なでて拭いてね！' : '🐹 おかえり〜！きょうは何してあそぶ？', 3400);
+
+        // 起動時：放置時間や現在の感情（怒る・拗ねる・寂しがる・ごきげん）に応じたお出迎えセリフ！
+        if (state.emotion === 'angry') {
+          say(`💢 ${pickDialogue(activeChar, 'angry')}`, 4000);
+        } else if (state.emotion === 'sulking') {
+          say(`😤 ${pickDialogue(activeChar, 'sulking')}`, 3800);
+        } else if (state.emotion === 'lonely') {
+          say(`🥺 ${pickDialogue(activeChar, 'lonely')}`, 3800);
+        } else {
+          say(state.hasCream ? '🍰 ほっぺにクリームついてるよ〜！なでて拭いてね！' : pickDialogue(activeChar, 'happy'), 3400);
+        }
 
         // Automated verification helper
         window.__gameTest = (action, val) => {
